@@ -14,21 +14,26 @@ _Last update: 2026-12-24_
 - Colab (account Astaron Eremita, `authuser=2`, **Colab Pro+**, 599.96 units): notebook 00 executed on T4 — Drive mounted,
   `ASTARON_NEXUS/` tree (18 folders) created, repo cloned, envcheck saved in `17_LOGS/`. Runtime disconnected afterwards to save units.
 
+- Colab L4 (high-RAM): Unsloth 2026.12.16 installed, Qwen3-8B 4-bit loaded (5.97 GB VRAM), **baseline benchmark run**:
+  v0 mean 0.437, v1 mean 0.437 / violations 2 of 32 (see `EVALUATION_REPORT.md`). Runtime disconnected afterwards.
+- Corpus upload started with rclone (`drive.file` scope) to `MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS`.
+
 ## In progress
-- Waiting for corpus upload to Drive.
+- Corpus upload to Drive (rclone, background on the user's PC; speed 0.15–2 MB/s, ETA hours).
+- Web harvester in a separate session/branch `web-harvester` (not merged).
 
 ## Not done / not verified
 - `extract.py` OCR path and `ocr_bench.py` not yet run on real pages (will run on Colab).
-- No dataset built from the real corpus; no training; no baseline benchmark.
+- No dataset built from the real corpus; no training.
 - Unsloth training cell untested — API details may need adjustment on first run.
 
 ## Needs user authorization / action
-- Upload `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (7.77 GB) to `MyDrive/ASTARON_NEXUS/01_RAW_DOCUMENTS/` — Drive of this account: **15 GB total, ~13 GB free** → corpus fits, but checkpoints + GGUF will not fit alongside it: keep GGUF/merged weights on a private HF repo, keep `save_total_limit=2`, or expand Drive storage (paid — needs user authorization). Private Astral readings already excluded.
+- (authorized, running) Upload `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (7.77 GB) to `MyDrive/ASTARON_NEXUS/01_RAW_DOCUMENTS/` — Drive of this account: **15 GB total, ~13 GB free** → corpus fits, but checkpoints + GGUF will not fit alongside it: keep GGUF/merged weights on a private HF repo, keep `save_total_limit=2`, or expand Drive storage (paid — needs user authorization). Private Astral readings already excluded.
 - Approve full training run after smoke-test cost estimate (compute units).
 - Hugging Face: token via Colab Secrets (`HF_TOKEN`); repos private until user decides.
 
 ## Next task
-Run notebook 00 on Colab, then notebook 01 (inventory on Drive copy + OCR bench + sample-100 extraction).
+After upload completes: `rclone check`, then notebook 01 (inventory on Drive copy + OCR bench + sample-100 extraction).
 
 ## How to resume
 1. `git clone https://github.com/murilonerdx/arcana-foundation-model.git`
