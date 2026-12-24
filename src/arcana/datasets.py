@@ -52,9 +52,10 @@ def cmd_cpt(args) -> int:
         print(f"{out} exists — datasets are immutable; choose a new --version", file=sys.stderr)
         return 1
     out.mkdir(parents=True, exist_ok=True)
-    cat = {e["sha256"][:16]: e for e in (json.loads(l) for l in open(args.catalog, encoding="utf-8")) if e.get("sha256")}
+    cat = {e["sha256"][:16]: e for c in args.catalog.split(",") if Path(c).exists()
+           for e in (json.loads(l) for l in open(c, encoding="utf-8") if l.strip()) if e.get("sha256")}
     docs = defaultdict(list)
-    for f in sorted(Path(args.extracted).glob("*.jsonl")):
+    for f in sorted(f for d in args.extracted.split(",") for f in Path(d).glob("*.jsonl")):  # corpus + web harvest
         if f.name == "extract_log.jsonl":
             continue
         for l in f.open(encoding="utf-8"):
@@ -84,14 +85,14 @@ def cmd_cpt(args) -> int:
             buf_pages.append(p["page"])
             if sum(len(x) for x in buf) >= args.chars_per_record:
                 writers[s].write(json.dumps({"text": "\n\n".join(buf), "doc_id": doc_id, "title": e.get("title"),
-                                             "pages": [buf_pages[0], buf_pages[-1]], "source": "corpus",
+                                             "pages": [buf_pages[0], buf_pages[-1]], "source": e.get("source") or "corpus", "license": e.get("license"),
                                              "categories": e.get("categories", [])}, ensure_ascii=False) + "\n")
                 stats[f"{s}_records"] += 1
                 stats[f"{s}_chars"] += sum(len(x) for x in buf)
                 buf, buf_pages = [], []
         if buf:
             writers[s].write(json.dumps({"text": "\n\n".join(buf), "doc_id": doc_id, "title": e.get("title"),
-                                         "pages": [buf_pages[0], buf_pages[-1]], "source": "corpus",
+                                         "pages": [buf_pages[0], buf_pages[-1]], "source": e.get("source") or "corpus", "license": e.get("license"),
                                          "categories": e.get("categories", [])}, ensure_ascii=False) + "\n")
             stats[f"{s}_records"] += 1
             stats[f"{s}_chars"] += sum(len(x) for x in buf)
@@ -107,7 +108,8 @@ def cmd_cpt(args) -> int:
         "stats": dict(stats), "approx_tokens": {s: stats.get(f"{s}_chars", 0) // 4 for s in SPLIT},
         "doc_split": doc_split,
         "files": {s: file_sha(out / f"{s}.jsonl") for s in SPLIT},
-        "license_note": "PRIVATE — contains copyrighted text. Do not publish.",
+        "license_note": "PRIVATE — contains copyrighted text (corpus books and web pages marked copyrighted_unknown). "
+                        "Model trained on it stays private; drop records by `license` before any public release.",
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in manifest.items() if k != "doc_split"}, ensure_ascii=False, indent=1))

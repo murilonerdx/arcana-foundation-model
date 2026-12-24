@@ -79,9 +79,10 @@ class BM25:
 
 
 def build(args) -> int:
-    cat = {e["sha256"][:16]: e for e in (json.loads(l) for l in open(args.catalog, encoding="utf-8")) if e.get("sha256")}
+    cat = {e["sha256"][:16]: e for c in args.catalog.split(",") if Path(c).exists()
+           for e in (json.loads(l) for l in open(c, encoding="utf-8") if l.strip()) if e.get("sha256")}
     pages = []
-    for f in sorted(Path(args.extracted).glob("*.jsonl")):
+    for f in sorted(f for d in args.extracted.split(",") for f in Path(d).glob("*.jsonl")):  # corpus + web harvest
         if f.name == "extract_log.jsonl":
             continue
         for l in f.open(encoding="utf-8"):

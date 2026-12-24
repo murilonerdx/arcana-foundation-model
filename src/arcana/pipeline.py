@@ -46,6 +46,11 @@ class P:
         self.root, self.raw, self.teacher, self.workers = root, raw, teacher, workers
         self.cat = f"{root}/02_INVENTORY/catalog.jsonl"
         self.ext_dir = f"{root}/04_EXTRACTED_TEXT"
+        web = Path(raw).parent / "02_WEB_HARVEST"  # arcana.harvest output (text/*.jsonl + catalog.jsonl), if uploaded
+        self.src_dirs, self.src_cats = self.ext_dir, self.cat
+        if (web / "text").is_dir() and (web / "catalog.jsonl").exists():
+            self.src_dirs += f",{web / 'text'}"
+            self.src_cats += f",{web / 'catalog.jsonl'}"
         self.rag_dir = f"{root}/12_RAG"
         self.ds = f"{root}/07_DATASETS"
         self.ev = f"{root}/11_EVALUATION/v2"
@@ -115,12 +120,12 @@ class P:
 
     def rag(self):
         dense = "--dense" if _cuda() else ""
-        self.sh(f'{PY} -m arcana.rag build --extracted "{self.ext_dir}" --catalog "{self.cat}" --out "{self.rag_dir}" {dense}')
+        self.sh(f'{PY} -m arcana.rag build --extracted "{self.src_dirs}" --catalog "{self.src_cats}" --out "{self.rag_dir}" {dense}')
         return json.loads(Path(self.rag_dir, "index_meta.json").read_text(encoding="utf-8"))
 
     def cpt_data(self):
         if not Path(self.ds, "cpt_v2", "manifest.json").exists():
-            self.sh(f'{PY} -m arcana.datasets cpt --extracted "{self.ext_dir}" --catalog "{self.cat}" --out "{self.ds}" '
+            self.sh(f'{PY} -m arcana.datasets cpt --extracted "{self.src_dirs}" --catalog "{self.src_cats}" --out "{self.ds}" '
                     f'--version cpt_v2 --force')
         try:
             self.sh(f'{PY} -m arcana.datasets check --train "{self.ds}/cpt_v2/train.jsonl" '
@@ -162,9 +167,10 @@ class P:
         self.sh(f'{PY} -m arcana.train --config {CPT_CFG} --root "{self.root}" --smoke 20')
         run = json.loads(Path(CPT_CFG).read_text(encoding="utf-8"))["run"]
         smoke = f"{self.root}/08_TRAINING/{run}/smoke.json"
-        self.sh(f'{PY} -m arcana.train --estimate "{smoke}" --dataset "{self.ds}/cpt_v2"')
+        from .train import estimate
+        est = estimate(smoke, f"{self.ds}/cpt_v2", None)
         s = json.loads(Path(smoke).read_text(encoding="utf-8"))
-        return {k: s[k] for k in ("gpu", "s_per_step", "peak_vram_gb", "approx_tokens_per_s")}
+        return {**{k: s[k] for k in ("gpu", "s_per_step", "peak_vram_gb", "approx_tokens_per_s")}, "estimate": est}
 
     def train_cpt(self):
         self.sh(f'{PY} -m arcana.train --config {CPT_CFG} --root "{self.root}"')
@@ -214,6 +220,9 @@ def main(argv=None) -> int:
     r.add_argument("--only", nargs="+", choices=STAGES)
     r.add_argument("--force", nargs="+", default=[], choices=STAGES)
     r.add_argument("--until", choices=STAGES)
+    r.add_argument("--auto-approve-hours", type=float, default=0,
+                   help="approve train_cpt/train_sft by itself only if the smoke-test estimate is at most this many "
+                        "GPU hours (owner delegated the decision, 2026-12-24); 0 = always ask")
     ap_ = sub.add_parser("approve")
     ap_.add_argument("stage", choices=sorted(APPROVAL))
     a = ap.parse_args(argv)
@@ -247,6 +256,17 @@ def main(argv=None) -> int:
         if s in GPU and not has_gpu:
             print(f"== {s}: needs a GPU runtime — stopping here")
             break
+        if s in APPROVAL and not p.state.get(f"approved_{s}") and a.auto_approve_hours > 0:
+            est = (p.state.get("smoke_cpt", {}).get("result") or {}).get("estimate") or {}
+            h = est.get("hours")
+            if s == "train_sft" and p.state.get("train_cpt", {}).get("done"):
+                h = 0  # SFT data is far smaller than CPT data; CPT already passed the budget check
+            if h is not None and h <= a.auto_approve_hours:
+                p.state[f"approved_{s}"] = f"auto {time.strftime('%F %T')}: estimate {h} h <= {a.auto_approve_hours} h"
+                p.save()
+                print(f"== {s}: auto-approved (estimate {h} h <= budget {a.auto_approve_hours} h)")
+            else:
+                print(f"== {s}: estimate {h} h above budget {a.auto_approve_hours} h — stopping for a decision")
         if s in APPROVAL and not p.state.get(f"approved_{s}"):
             print(f"== {s}: BLOCKED — read the smoke-test estimate, then run `approve {s}`")
             break

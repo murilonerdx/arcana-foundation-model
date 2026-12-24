@@ -16,3 +16,13 @@
 | D-012 | 2026-12-24 | Training v2: **LoRA bf16 r=64, seq 4096 on A100**; CPT then SFT continuing the same adapter; eval-loss early stopping; full run **blocked until the user approves the smoke-test cost estimate** | Better capacity than QLoRA r=32; A100 fits ~18–24 GB; cost control per user ("não gaste meu dinheiro atoa") | adopted |
 | D-013 | 2026-12-24 | Evaluation v2: bench v1 (closed-book) + **held-out grounded set from test-split docs** judged by teacher LLM (correctness, faithfulness, hallucination, abstention) + retrieval recall@k; gate needs gain AND no regression | Keyword scoring alone is too coarse; v0 missed hallucinations | adopted |
 | D-014 | 2026-12-24 | Single orchestrator `arcana.pipeline` (idempotent stages, state in Drive); GPU stages refuse to run off-Colab | Visible, resumable progress; never uses the user's PC for compute | adopted |
+
+## D-015 — Owner delegates all decisions; web harvest enters private training; budgeted auto-approval (2026-12-24)
+
+- Owner: "você escolhe e toma as melhores decisões possíveis ... você treina vê e avalia". Training approval is delegated.
+- Web-harvested pages (`ASTARON_RAW/02_WEB_HARVEST`, incl. `copyrighted_unknown`) are merged into RAG and CPT data,
+  on the same basis as the owner's copyrighted books: the model is private and never released openly. Every CPT record
+  carries `source` and `license`, so a public variant can drop them.
+- `pipeline run --auto-approve-hours H` approves `train_cpt` only when the measured smoke-test estimate is ≤ H GPU
+  hours; `train_sft` follows a finished CPT. Above budget the run stops for a decision. Chosen H = 14 (A100).
+- The gate still rests on measurement: smoke test first, then promotion only if `final_eval` beats `base_eval`.
