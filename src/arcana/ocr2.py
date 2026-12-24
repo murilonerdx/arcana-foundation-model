@@ -25,6 +25,7 @@ import argparse
 import base64
 import difflib
 import json
+import os
 import re
 import shutil
 import sys
@@ -309,6 +310,18 @@ def cmd_bakeoff(a) -> int:
     return 0
 
 
+def _render_chunk(job):
+    """Rasterize some pages of one PDF (top-level so a process pool can pickle it)."""
+    import fitz
+    path, pgs, dpi = job
+    out = {}
+    with fitz.open(path) as doc:
+        for pg in pgs:
+            if pg - 1 < len(doc):
+                out[pg] = doc[pg - 1].get_pixmap(dpi=dpi).tobytes("png")
+    return out
+
+
 def cmd_reocr(a) -> int:
     import fitz
 
@@ -350,19 +363,23 @@ def cmd_reocr(a) -> int:
     stats = Counter()
     vdir = ext / "_versions"
     vdir.mkdir(exist_ok=True)
-    def render(t):  # CPU work, done in a thread while the GPU transcribes the previous document
+    from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+    nproc = max(1, (os.cpu_count() or 2) - 2)
+    import multiprocessing as mp
+    procs = ProcessPoolExecutor(max_workers=nproc, mp_context=mp.get_context("spawn"))  # spawn: never fork a CUDA process  # PDF rasterizing is CPU-bound: one GIL-free process per chunk
+
+    def render(t):  # runs in a thread while the GPU transcribes the previous document
         _df, _pages, _want = t
         pdf = raw / _pages[0]["rel_path"]
         if not pdf.exists():
             return None
+        pgs = sorted(_want)
+        size = max(4, -(-len(pgs) // nproc))
         out = {}
-        with fitz.open(pdf) as doc:
-            for pg in sorted(_want):
-                if pg - 1 < len(doc):
-                    out[pg] = doc[pg - 1].get_pixmap(dpi=a.dpi).tobytes("png")
-        return out
+        for part in procs.map(_render_chunk, [(str(pdf), pgs[i:i + size], a.dpi) for i in range(0, len(pgs), size)]):
+            out.update(part)
+        return dict(sorted(out.items()))
 
-    from concurrent.futures import ThreadPoolExecutor
     pool = ThreadPoolExecutor(max_workers=2)
     futs = [pool.submit(render, t) for t in targets[:2]]
     for di, (df, pages, want) in enumerate(targets, 1):
