@@ -350,16 +350,29 @@ def cmd_reocr(a) -> int:
     stats = Counter()
     vdir = ext / "_versions"
     vdir.mkdir(exist_ok=True)
-    for di, (df, pages, want) in enumerate(targets, 1):
-        pdf = raw / pages[0]["rel_path"]
+    def render(t):  # CPU work, done in a thread while the GPU transcribes the previous document
+        _df, _pages, _want = t
+        pdf = raw / _pages[0]["rel_path"]
         if not pdf.exists():
+            return None
+        out = {}
+        with fitz.open(pdf) as doc:
+            for pg in sorted(_want):
+                if pg - 1 < len(doc):
+                    out[pg] = doc[pg - 1].get_pixmap(dpi=a.dpi).tobytes("png")
+        return out
+
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(max_workers=2)
+    futs = [pool.submit(render, t) for t in targets[:2]]
+    for di, (df, pages, want) in enumerate(targets, 1):
+        imgs = futs[di - 1].result()
+        futs[di - 1] = None  # free the rendered pages
+        if di + 1 < len(targets):  # keep two documents rendered ahead
+            futs.append(pool.submit(render, targets[di + 1]))
+        if imgs is None:
             stats["missing_pdf"] += 1
             continue
-        imgs = {}
-        with fitz.open(pdf) as doc:
-            for pg in sorted(want):
-                if pg - 1 < len(doc):
-                    imgs[pg] = doc[pg - 1].get_pixmap(dpi=a.dpi).tobytes("png")
         order = list(imgs)
         texts = []
         for i in range(0, len(order), a.batch):
@@ -443,7 +456,7 @@ def main(argv=None) -> int:
     r.add_argument("--retry-vlm", help="hybrid pass 2: re-OCR only pages done by this VLM key that the audit flags")
     r.add_argument("--only-flagged", action="store_true", help="only pages the audit marked garbage/suspect/empty")
     r.add_argument("--dpi", type=int, default=150)
-    r.add_argument("--batch", type=int, default=16)
+    r.add_argument("--batch", type=int, default=256)  # large: vLLM schedules continuously; small batches wait on the slowest page
     r.add_argument("--dry-run", action="store_true")
     b = sub.add_parser("bakeoff")
     b.add_argument("--extracted", required=True)
