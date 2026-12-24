@@ -73,7 +73,11 @@ Pré-requisito: copiar o acervo (`D:\\Espiritualidade`) para `ASTARON_NEXUS/01_R
 Saídas privadas ficam só no Drive (nunca no GitHub)."""),
     code(COMMON_SETUP),
     code("!pip -q install pymupdf python-docx ebooklib rapidocr onnxruntime sentence-transformers"),
-    code("""RAW = f"{ROOT}/01_RAW_DOCUMENTS"
+    code("""# Acervo: enviado pelo rclone (escopo drive.file) para MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS,
+# ou copiado manualmente para ASTARON_NEXUS/01_RAW_DOCUMENTS. Usa o que tiver arquivos.
+cands = ["/content/drive/MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS", f"{ROOT}/01_RAW_DOCUMENTS"]
+RAW = next(c for c in cands if os.path.isdir(c) and any(os.scandir(c)))
+os.environ["RAW"] = RAW; print("RAW =", RAW)
 !python -m arcana.inventory --root "$RAW" --out "$ROOT/02_INVENTORY"
 """),
     code("""# Comparação de OCR em páginas reais (texto nativo do PDF serve de referência)
