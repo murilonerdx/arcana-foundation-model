@@ -78,7 +78,16 @@ Saídas privadas ficam só no Drive (nunca no GitHub)."""),
 cands = ["/content/drive/MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS", f"{ROOT}/01_RAW_DOCUMENTS"]
 RAW = next(c for c in cands if os.path.isdir(c) and any(os.scandir(c)))
 os.environ["RAW"] = RAW; print("RAW =", RAW)
-!python -m arcana.inventory --root "$RAW" --out "$ROOT/02_INVENTORY"
+# Inventário: reaproveita o catálogo já feito no PC (mesmos caminhos relativos, enviado pelo rclone
+# para ASTARON_RAW/_inventory) — evita reler 93 mil páginas pelo Drive. Sem ele, roda o inventário aqui.
+import shutil, glob
+INV_SRC = "/content/drive/MyDrive/ASTARON_RAW/_inventory"
+if not os.path.exists(f"{ROOT}/02_INVENTORY/catalog.jsonl") and os.path.exists(f"{INV_SRC}/catalog.jsonl"):
+    for f in glob.glob(f"{INV_SRC}/*"): shutil.copy(f, f"{ROOT}/02_INVENTORY/")
+    print("catálogo copiado do PC")
+if not os.path.exists(f"{ROOT}/02_INVENTORY/catalog.jsonl"):
+    !python -m arcana.inventory --root "$RAW" --out "$ROOT/02_INVENTORY"
+NPROC = os.cpu_count(); os.environ["NPROC"] = str(NPROC); print("CPUs:", NPROC)
 """),
     code("""# Comparação de OCR em páginas reais (texto nativo do PDF serve de referência)
 !python -m arcana.ocr_bench --root "$RAW" --catalog "$ROOT/02_INVENTORY/catalog.jsonl" --out "$ROOT/03_OCR/bench" --docs 12 --pages-per-doc 2"""),
@@ -88,7 +97,8 @@ rode sem `--select` para o acervo inteiro (retoma de onde parou: arquivos `.done
     code("""import json, random
 from collections import defaultdict
 cat = [json.loads(l) for l in open(f"{ROOT}/02_INVENTORY/catalog.jsonl", encoding="utf-8")]
-docs = [e for e in cat if e["kind"]=="document" and not e["private"] and not e["errors"]]
+docs = [e for e in cat if e["kind"]=="document" and not e["private"] and not e["errors"]
+        and os.path.exists(f"{RAW}/{e['rel_path']}")]   # só o que já subiu
 by = defaultdict(list)
 for e in docs: by[(e["categories"][0], bool(e["needs_ocr"]))].append(e)
 rnd = random.Random(42); sample=[]
@@ -98,7 +108,7 @@ while len(sample) < 100 and any(by.values()):
         if len(sample) >= 100: break
 open(f"{ROOT}/03_OCR/sample100.txt","w",encoding="utf-8").write("\\n".join(e["rel_path"] for e in sample))
 print(len(sample), "docs na amostra")"""),
-    code("""!python -m arcana.extract --root "$RAW" --catalog "$ROOT/02_INVENTORY/catalog.jsonl" --out "$ROOT/04_EXTRACTED_TEXT" --select "$ROOT/03_OCR/sample100.txt" """),
+    code("""!python -m arcana.extract --root "$RAW" --catalog "$ROOT/02_INVENTORY/catalog.jsonl" --out "$ROOT/04_EXTRACTED_TEXT" --select "$ROOT/03_OCR/sample100.txt" --workers $NPROC"""),
     code("""import pandas as pd
 log = pd.read_json(f"{ROOT}/04_EXTRACTED_TEXT/extract_log.jsonl", lines=True)
 print(log.status.value_counts()); log.describe()"""),

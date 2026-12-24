@@ -159,6 +159,21 @@ def extract_doc(root: Path, entry: dict, out_dir: Path, **kw) -> dict:
     return summary
 
 
+def _safe_extract(root: str, e: dict, out: str, kw: dict) -> dict:
+    try:
+        return extract_doc(Path(root), e, Path(out), **kw)
+    except Exception as ex:  # noqa: BLE001
+        return {"doc_id": e["sha256"][:16], "rel_path": e["rel_path"], "status": "error",
+                "error": f"{type(ex).__name__}: {str(ex)[:300]}"}
+
+
+def _report(log, i: int, n: int, s: dict, e: dict) -> None:
+    log.write(json.dumps(s, ensure_ascii=False) + "\n")
+    log.flush()
+    print(f"[{i}/{n}] {s.get('status')} {s.get('pages', '')}p ocr={s.get('ocr_pages', '')} "
+          f"q={s.get('mean_quality', '')} {e['rel_path'][:80]}", flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
@@ -168,6 +183,7 @@ def main(argv=None) -> int:
     ap.add_argument("--include-private", action="store_true")
     ap.add_argument("--max-pages", type=int, default=0)
     ap.add_argument("--save-images", action="store_true")
+    ap.add_argument("--workers", type=int, default=1, help="parallel processes (OCR is CPU-bound)")
     args = ap.parse_args(argv)
 
     root, out = Path(args.root), Path(args.out)
@@ -180,23 +196,30 @@ def main(argv=None) -> int:
         cat = [e for e in cat if e["kind"] in ("document", "image")]
     if not args.include_private:
         cat = [e for e in cat if not e["private"]]
+    # files not present yet (upload still running) are skipped; a later run picks them up.
+    # Filter BEFORE dedup so a present copy wins over an absent duplicate path.
+    present = [e for e in cat if (root / e["rel_path"]).exists()]
     # one copy per exact-duplicate group
     seen, todo = set(), []
-    for e in cat:
+    for e in present:
         if e.get("sha256") and e["sha256"] not in seen:
             seen.add(e["sha256"])
             todo.append(e)
+    missing = {e["sha256"] for e in cat if e.get("sha256")} - seen
+    pending = [e for e in todo if not (out / f"{e['sha256'][:16]}.done").exists()]
+    print(f"docs: {len(todo)} present ({len(todo) - len(pending)} already done), {len(missing)} not present yet",
+          flush=True)
     log = (out / "extract_log.jsonl").open("a", encoding="utf-8")
-    for i, e in enumerate(todo, 1):
-        try:
-            s = extract_doc(root, e, out, max_pages=args.max_pages, save_images=args.save_images)
-        except Exception as ex:  # noqa: BLE001
-            s = {"doc_id": e["sha256"][:16], "rel_path": e["rel_path"], "status": "error",
-                 "error": f"{type(ex).__name__}: {str(ex)[:300]}"}
-        log.write(json.dumps(s, ensure_ascii=False) + "\n")
-        log.flush()
-        print(f"[{i}/{len(todo)}] {s.get('status')} {s.get('pages', '')}p ocr={s.get('ocr_pages', '')} "
-              f"q={s.get('mean_quality', '')} {e['rel_path'][:80]}", flush=True)
+    kw = {"max_pages": args.max_pages, "save_images": args.save_images}
+    if args.workers > 1:
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+        with ProcessPoolExecutor(args.workers) as ex:
+            futs = {ex.submit(_safe_extract, str(root), e, str(out), kw): e for e in pending}
+            for i, fut in enumerate(as_completed(futs), 1):
+                _report(log, i, len(pending), fut.result(), futs[fut])
+    else:
+        for i, e in enumerate(pending, 1):
+            _report(log, i, len(pending), _safe_extract(str(root), e, str(out), kw), e)
     return 0
 
 

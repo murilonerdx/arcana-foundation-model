@@ -69,7 +69,8 @@ def main(argv=None) -> int:
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     cat = [json.loads(l) for l in open(args.catalog, encoding="utf-8")]
-    pdfs = [e for e in cat if e["ext"] == "pdf" and not e["private"] and (e["pages"] or 0) >= 4 and not e["errors"]]
+    pdfs = [e for e in cat if e["ext"] == "pdf" and not e["private"] and (e["pages"] or 0) >= 4 and not e["errors"]
+            and (root / e["rel_path"]).exists()]  # skip files not uploaded yet
     with_text = [e for e in pdfs if e["has_text_layer"] and (e["text_quality"] or 0) >= 0.8]
     scanned = [e for e in pdfs if e["needs_ocr"]]
     rnd.shuffle(with_text)
