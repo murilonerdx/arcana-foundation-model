@@ -258,7 +258,7 @@ os.environ["ARCANA_CORPUS_CATALOG"] = f"{ROOT}/02_INVENTORY/catalog.jsonl"
 os.environ["ARCANA_DATASETS_DIR"] = f"{ROOT}/07_DATASETS"
 !python -m arcana.harvest status --dir /content/harvest'''),
     md("Pares imagem ↔ transcrição (Wikisource revisado, Wellcome ALTO, Internet Archive djvu). Não treina."),
-    code('''!python -m arcana.harvest pairs --dir /content/harvest --max-pairs 300 --max-pages-per-item 60 --max-seconds 5400 --upload none
+    code('''!python -m arcana.harvest pairs --dir /content/harvest --max-pairs 600 --max-pages-per-item 60 --max-seconds 5400 --max-fetches 4000 --upload none
 !wc -l /content/harvest/pairs_catalog.jsonl'''),
     md("Loop de coleta de documentos (deixe rodando; ■ interrompe — o checkpoint vai ao Drive a cada rodada)."),
     code('''import subprocess, time

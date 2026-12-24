@@ -219,3 +219,8 @@ def test_pair_sink_writes_triplet_and_catalog(tmp_path):
     assert s.exists("wikisource", "ws_x_0001")
     assert (tmp_path / "pairs" / "wikisource" / "ws_x_0001.png").exists()
     assert (tmp_path / "pairs_catalog.jsonl").read_text(encoding="utf-8").count("\n") == 1
+
+
+def test_clean_ws_text_drops_parser_report():
+    from arcana.harvest.pairs import clean_ws_text
+    assert clean_ws_text("DAMON, WILLIAM\n\nW. B. S.\nNewPP limit report Parsed by mw-web") == "DAMON, WILLIAM\n\nW. B. S."

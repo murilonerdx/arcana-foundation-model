@@ -26,6 +26,11 @@ from urllib.parse import quote, unquote, urljoin
 from .http import BudgetExceeded, PoliteFetcher
 
 MAX_SIDE = 2000
+try:  # archive jp2 page scans reach ~95 MP; these are trusted library scans, not untrusted uploads
+    from PIL import Image as _PILImage
+    _PILImage.MAX_IMAGE_PIXELS = 250_000_000
+except ImportError:
+    pass
 WS_MIN_QUALITY = 3  # ProofreadPage: 3 = proofread, 4 = validated
 _PAGE_LINK = re.compile(r'href="(/wiki/Page:[^"#?]+)"')
 _INDEX_LINK = re.compile(r'href="(/wiki/Index:[^"#?]+)"')
@@ -113,6 +118,28 @@ def _normalize_image(data: bytes, ext: str) -> tuple[bytes, str, list, float]:
         return data, ext, [], 1.0
 
 
+def clean_ws_text(text: str) -> str:
+    """Drop MediaWiki parser-report residue ("NewPP limit report ...") that can trail a Page: body."""
+    return re.split(r"\n?\s*NewPP limit report", text, maxsplit=1)[0].strip()
+
+
+def clean_existing_wikisource(root: Path) -> int:
+    """Rewrite pairs/wikisource/*.txt (and chars in their .json) written before clean_ws_text existed."""
+    n = 0
+    for t in (root / "pairs" / "wikisource").glob("*.txt"):
+        old = t.read_text(encoding="utf-8")
+        new = clean_ws_text(old)
+        if new != old:
+            t.write_text(new, encoding="utf-8")
+            j = t.with_suffix(".json")
+            if j.exists():
+                m = json.loads(j.read_text(encoding="utf-8"))
+                m["chars"] = len(new)
+                j.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+            n += 1
+    return n
+
+
 def _image_width(data: bytes) -> int | None:
     try:
         from PIL import Image
@@ -166,7 +193,7 @@ class WikisourcePairs:
         if not body:
             return None
         from .sources import html_to_text
-        text = html_to_text(body.group(1))[0].strip()
+        text = clean_ws_text(html_to_text(re.sub(r"<!--.*?-->", "", body.group(1), flags=re.S))[0])
         if len(text) < 40:
             return None
         img = _get(f, img_url, timeout=120)

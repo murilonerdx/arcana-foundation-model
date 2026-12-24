@@ -102,6 +102,8 @@ def main(argv=None) -> int:
     pr.add_argument("--max-pairs", dest="max_pairs", type=int, default=200)
     pr.add_argument("--max-pages-per-item", dest="max_pages_per_item", type=int, default=60)
     pr.add_argument("--work", action="append", default=[], help="extra Wikisource work URL (repeatable)")
+    pr.add_argument("--clean-only", dest="clean_only", action="store_true",
+                    help="only strip parser residue from existing Wikisource pair texts")
     rg = sub.add_parser("rag")
     rg.add_argument("--dir")
     rg.add_argument("--out", default=None)
@@ -156,7 +158,11 @@ def main(argv=None) -> int:
     elif a.cmd == "upload":
         print(json.dumps(orch.sink.upload_pending(), ensure_ascii=False, indent=1))
     elif a.cmd == "pairs":
-        from .pairs import harvest_pairs
+        from .pairs import clean_existing_wikisource, harvest_pairs
+        cleaned = clean_existing_wikisource(orch.paths.root)
+        if a.clean_only:
+            print(json.dumps({"cleaned": cleaned}))
+            return 0
         from .config import DEE_WIKISOURCE_WORKS
         res = harvest_pairs(orch.paths.root, orch.fetcher, a.pair_sources.split(","), a.max_pairs,
                             a.max_pages_per_item, extra_wikisource=DEE_WIKISOURCE_WORKS + a.work,
