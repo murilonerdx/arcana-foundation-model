@@ -284,7 +284,8 @@ class WikisourcePairs:
         else:
             html = _get(f, work_url).text
             pages = [urljoin(base, p) for p in dict.fromkeys(_PAGE_LINK.findall(html))]
-            if not pages:
+            # a subpage (article/chapter of a larger book) with no pages of its own must not pull the whole volume
+            if not pages and "/" not in unquote(work_url.split("/wiki/", 1)[1]):
                 idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
         year = None
         if pages:  # one Index fetch for the year
