@@ -30,6 +30,20 @@ from .validate import Verdict
 PAGE_CHARS = 3000
 
 
+def read_jsonl(path: Path):
+    """Yield records, skipping blank lines, NUL padding (left by a killed writer) and broken lines."""
+    if not path.exists():
+        return
+    for line in path.open(encoding="utf-8", errors="replace"):
+        line = line.replace("\x00", "").strip()
+        if not line:
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+
 def now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -203,8 +217,7 @@ class ImplementationAgent:
 
     def export_all(self) -> int:
         n = 0
-        for line in self.paths.catalog.open(encoding="utf-8"):
-            e = json.loads(line)
+        for e in read_jsonl(self.paths.catalog):
             tp = self.paths.root / e["text_path"]
             if tp.exists():
                 self.export_doc(e, "\n\n".join(json.loads(x)["text"] for x in tp.open(encoding="utf-8")))
@@ -223,8 +236,7 @@ class ImplementationAgent:
         wd.mkdir(exist_ok=True)
         ids = {r["doc_id"] for r in rows}
         keep = []
-        for line in self.paths.catalog.open(encoding="utf-8"):
-            e = json.loads(line)
+        for e in read_jsonl(self.paths.catalog):
             if e["doc_id"] in ids:
                 for rel in (e["pdf_path"], e["text_path"], f"export/{e['source']}/{e['doc_id']}.md",
                             f"export/{e['source']}/{e['doc_id']}.meta.json"):
@@ -234,7 +246,7 @@ class ImplementationAgent:
                 e["withdrawn"] = reason
                 (wd / f"{e['doc_id']}.catalog.json").write_text(json.dumps(e, ensure_ascii=False), encoding="utf-8")
             else:
-                keep.append(line.rstrip("\n"))
+                keep.append(json.dumps(e, ensure_ascii=False))
         tmp = self.paths.catalog.with_suffix(".jsonl.tmp")
         tmp.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
         tmp.replace(self.paths.catalog)
@@ -261,8 +273,7 @@ class ImplementationAgent:
         stamp = now_iso()
         upd = {"license": license_, "license_basis": f"{basis} (relicensed {stamp})", "train_eligible": trainable}
         lines = []
-        for line in self.paths.catalog.open(encoding="utf-8"):
-            e = json.loads(line)
+        for e in read_jsonl(self.paths.catalog):
             if e["doc_id"] in ids:
                 e.update(upd, rag_only=not trainable)
             lines.append(json.dumps(e, ensure_ascii=False))
@@ -322,8 +333,7 @@ class ImplementationAgent:
         out.mkdir(parents=True, exist_ok=False)  # immutable: never overwrite
         all_docs = {r["doc_id"]: r for r in self.state.docs_where("train_eligible=1")}
         cat = {}
-        for line in self.paths.catalog.open(encoding="utf-8"):
-            e = json.loads(line)
+        for e in read_jsonl(self.paths.catalog):
             cat[e["doc_id"]] = e
         writers = {s: (out / f"{s}.jsonl").open("w", encoding="utf-8") for s in ("train", "val", "test")}
         stats, doc_split, grams = {}, {}, set()
