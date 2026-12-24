@@ -84,7 +84,7 @@ Generic UA `ArcanaResearchHarvester/0.1 (+repo URL)` — no personal data. robot
 (and redirect target); 401/403/5xx on robots.txt = disallow all; `Crawl-delay` honored; ≥3 s per host;
 429/503 doubles the delay, a second one blocks the host for the run. No cookies, logins, CAPTCHA solving or
 proxies. Wikipedia's `/w/api.php` and REST `/api/` are **Disallowed** for generic agents in its robots.txt,
-so they are not used (see D-011). Gutenberg's `/ebooks/search` is Disallowed → offline catalog instead.
+so they are not used (see D-018). Gutenberg's `/ebooks/search` is Disallowed → offline catalog instead.
 
 ## Not done yet / known limits
 
