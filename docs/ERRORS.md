@@ -9,3 +9,11 @@
 | 2026-12-24 | Colab nb 00 | First `drive.mount` → `ValueError: mount failed` (multiple Google accounts in browser) | Re-ran cell after user approval; mounted OK |
 | 2026-12-24 | Colab nb 00 | `!python -m arcana.envcheck` → `No module named 'arcana'` (subprocess ignores sys.path) | Fixed in commit 11b0dd4: setup exports PYTHONPATH and ROOT |
 | 2026-12-24 | Drive | Astaron account Drive = 15 GB (13 GB free) | Plan storage: corpus 7.8 GB + private HF repo for large artifacts |
+
+## E-OCR-HEBREW — PaddleOCR-VL drops non-Latin script (2026-12-24, found after a user report)
+
+- Symptom: "letras Chaf ( ) e Chet ( )" — Hebrew glyphs vanish, leaving empty brackets/quotes.
+- Measured over the corpus: PaddleOCR-VL pages 21,803 with 0 containing Hebrew, 9,573 empty "( )";
+  Chandra 2 pages 2,175 with 269 containing Hebrew, 1 empty "( )". The bake-off (Latin-script reference pages) missed it.
+- Fix (d465a80): Chandra 2 redoes every Paddle page of a document that shows gaps or whose path names a
+  Hebrew/sigil-heavy subject. 17,554 pages, ~6 h on A100. Lesson: bake-off sets must include non-Latin script pages.
