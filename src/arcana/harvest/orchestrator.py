@@ -122,7 +122,9 @@ class Orchestrator:
                 continue
             if not any(s in fc for s in LEXICON) or self.state.has_topic(c):
                 continue
-            if self.state.add_topic(c, c, topic_row["depth"] + 1, topic_row["priority"] + 10, topic_row["name"]):
+            # floor at 20: topics mined from priority crawls must not jump ahead of hand-picked ones
+            child_priority = max(topic_row["priority"] + 10, 20)
+            if self.state.add_topic(c, c, topic_row["depth"] + 1, child_priority, topic_row["name"]):
                 added.append(c)
             if len(added) >= self.limits.max_expansions_per_page:
                 break
