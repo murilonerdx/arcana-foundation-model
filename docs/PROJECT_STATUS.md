@@ -18,6 +18,13 @@ _Last update: 2026-12-24_
   v0 mean 0.437, v1 mean 0.437 / violations 2 of 32 (see `EVALUATION_REPORT.md`). Runtime disconnected afterwards.
 - Corpus upload started with rclone (`drive.file` scope) to `MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS`.
 
+- **Pipeline v2 written and tested locally on synthetic/small data (no GPU spend):** `arcana.pipeline` (orchestrator),
+  `ocr2` (page audit + VLM OCR bake-off + re-OCR with versioning), `sftgen` (vLLM teacher, RAFT, verification),
+  `train` (config-driven CPT/SFT, resume, early stopping, smoke + cost estimate), `evalv2` (grounded set, judge,
+  recall@k, gate), notebook `03_pipeline_v2.ipynb`. Bug fixed: BM25 index pickled as `__main__.BM25` could not be loaded.
+- OCR evidence: RapidOCR produced garbage on red/italic lines of a real page (audit flags it); 0.835 char-similarity on clean pages.
+- NOT yet verified on GPU: vLLM OCR models, vLLM teacher, Unsloth training script (APIs may need adjustment on first run).
+
 ## In progress
 - Corpus upload to Drive (rclone, background on the user's PC; speed 0.15–2 MB/s, ETA hours).
 - Web harvester in a separate session/branch `web-harvester` (not merged).
@@ -33,7 +40,7 @@ _Last update: 2026-12-24_
 - Hugging Face: token via Colab Secrets (`HF_TOKEN`); repos private until user decides.
 
 ## Next task
-After upload completes: `rclone check`, then notebook 01 (inventory on Drive copy + OCR bench + sample-100 extraction).
+After upload completes: `rclone check`, then notebook 03 on A100 (one session): extract → OCR bake-off → re-OCR → RAG → datasets → base eval → smoke test → ask user to approve cost (inventory on Drive copy + OCR bench + sample-100 extraction).
 
 ## How to resume
 1. `git clone https://github.com/murilonerdx/arcana-foundation-model.git`

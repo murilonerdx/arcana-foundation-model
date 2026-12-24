@@ -69,7 +69,7 @@ def flags_for(text: str) -> list[str]:
 
 
 def extract_pdf(path: Path, dpi: int = 200, force_ocr: bool = False, save_images: Path | None = None,
-                max_pages: int = 0):
+                max_pages: int = 0, no_ocr: bool = False):
     import fitz
 
     with fitz.open(path) as doc:
@@ -78,7 +78,9 @@ def extract_pdf(path: Path, dpi: int = 200, force_ocr: bool = False, save_images
             page = doc[i]
             text = "" if force_ocr else page.get_text("text")
             method, conf = "pdf_text", None
-            if len(text.strip()) < MIN_TEXT_CHARS:
+            if len(text.strip()) < MIN_TEXT_CHARS and no_ocr:
+                method = "pending_ocr"  # left for the VLM OCR pass (arcana.ocr2 reocr)
+            elif len(text.strip()) < MIN_TEXT_CHARS:
                 pix = page.get_pixmap(dpi=dpi)
                 png = pix.tobytes("png")
                 if save_images:
@@ -129,7 +131,7 @@ def extract_doc(root: Path, entry: dict, out_dir: Path, **kw) -> dict:
     ext = entry["ext"]
     if ext == "pdf":
         gen = extract_pdf(path, save_images=(out_dir / "pages" / doc_id) if kw.get("save_images") else None,
-                          max_pages=kw.get("max_pages", 0))
+                          max_pages=kw.get("max_pages", 0), no_ocr=kw.get("no_ocr", False))
     elif ext in ("docx", "epub", "txt", "md"):
         gen = extract_flat(path, ext)
     elif entry["kind"] == "image":
@@ -147,6 +149,7 @@ def extract_doc(root: Path, entry: dict, out_dir: Path, **kw) -> dict:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             stats["pages"] += 1
             stats["ocr_pages"] += method.startswith("rapidocr")
+            stats["pending_ocr"] = stats.get("pending_ocr", 0) + (method == "pending_ocr")
             stats["chars"] += len(text)
             stats["q_sum"] += q
             stats["low_q_pages"] += q < 0.5
@@ -184,6 +187,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-pages", type=int, default=0)
     ap.add_argument("--save-images", action="store_true")
     ap.add_argument("--workers", type=int, default=1, help="parallel processes (OCR is CPU-bound)")
+    ap.add_argument("--no-ocr", action="store_true", help="text layer only; mark scanned pages pending_ocr for ocr2")
     args = ap.parse_args(argv)
 
     root, out = Path(args.root), Path(args.out)
@@ -210,7 +214,7 @@ def main(argv=None) -> int:
     print(f"docs: {len(todo)} present ({len(todo) - len(pending)} already done), {len(missing)} not present yet",
           flush=True)
     log = (out / "extract_log.jsonl").open("a", encoding="utf-8")
-    kw = {"max_pages": args.max_pages, "save_images": args.save_images}
+    kw = {"max_pages": args.max_pages, "save_images": args.save_images, "no_ocr": args.no_ocr}
     if args.workers > 1:
         from concurrent.futures import ProcessPoolExecutor, as_completed
         with ProcessPoolExecutor(args.workers) as ex:

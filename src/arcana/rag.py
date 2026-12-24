@@ -94,7 +94,8 @@ def build(args) -> int:
         c["title"], c["author"], c["categories"] = e.get("title"), e.get("author"), e.get("categories", [])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    bm = BM25([tokenize(c["text"] + " " + (c["title"] or "")) for c in chunks])
+    from arcana.rag import BM25 as _BM25  # canonical class path, even when run as __main__
+    bm = _BM25([tokenize(c["text"] + " " + (c["title"] or "")) for c in chunks])
     with (out / "chunks.jsonl").open("w", encoding="utf-8") as f:
         for c in chunks:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
@@ -115,12 +116,21 @@ def build(args) -> int:
     return 0
 
 
+class _Unpickler(pickle.Unpickler):
+    """Loads indexes pickled as __main__.BM25 by older builds."""
+
+    def find_class(self, module, name):
+        if name == "BM25":
+            return BM25
+        return super().find_class(module, name)
+
+
 class Retriever:
     def __init__(self, index_dir: str | Path):
         d = Path(index_dir)
         self.chunks = [json.loads(l) for l in (d / "chunks.jsonl").open(encoding="utf-8")]
         with (d / "bm25.pkl").open("rb") as f:
-            self.bm = pickle.load(f)
+            self.bm = _Unpickler(f).load()
         self.meta = json.loads((d / "index_meta.json").read_text(encoding="utf-8"))
         self.dense = None
         if self.meta.get("dense"):

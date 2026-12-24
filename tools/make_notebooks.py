@@ -216,12 +216,42 @@ if EXPORT:
     model.push_to_hub_gguf(f"ARCANA-8B-v1-GGUF", tok, quantization_method="q4_k_m", token=userdata.get("HF_TOKEN"), private=True)'''),
 ]
 
+N03 = [
+    md("""# ARCANA · 03 — Pipeline v2 (um botão: Executar tudo)
+Etapas retomáveis com estado em `00_ADMIN/pipeline_state.json`: extração → auditoria de OCR → competição de OCR
+(Chandra 2 / PaddleOCR-VL / Qwen3-VL / RapidOCR no **seu** acervo) → re-OCR com o vencedor → RAG → dataset CPT →
+dados SFT verificados (vLLM) → avaliação do modelo-base → smoke test → **[aprovação de custo]** → CPT → SFT → avaliação + gate.
+GPU recomendada: **A100** (L4 funciona com `load_in_4bit=true` nos configs). Rodar de novo continua de onde parou."""),
+    code(COMMON_SETUP),
+    code("""%%capture
+!pip install -q vllm
+!pip install -q unsloth
+!pip install -q pymupdf python-docx ebooklib rapidocr onnxruntime sentence-transformers"""),
+    code("""import os, glob, shutil
+cands = ["/content/drive/MyDrive/ASTARON_RAW/01_RAW_DOCUMENTS", f"{ROOT}/01_RAW_DOCUMENTS"]
+RAW = next(c for c in cands if os.path.isdir(c) and any(os.scandir(c))); os.environ["RAW"] = RAW
+INV_SRC = "/content/drive/MyDrive/ASTARON_RAW/_inventory"
+if not os.path.exists(f"{ROOT}/02_INVENTORY/catalog.jsonl") and os.path.exists(f"{INV_SRC}/catalog.jsonl"):
+    for f in glob.glob(f"{INV_SRC}/*"): shutil.copy(f, f"{ROOT}/02_INVENTORY/")
+print("RAW =", RAW, "| arquivos:", sum(len(f) for _, _, f in os.walk(RAW)))
+!python -m arcana.pipeline --root "$ROOT" --raw "$RAW" status"""),
+    code("""# Executa tudo o que pode rodar neste runtime; para sozinho antes do treino grande (precisa aprovação)
+!python -m arcana.pipeline --root "$ROOT" --raw "$RAW" run"""),
+    md("""### Aprovação de custo
+Leia a estimativa do smoke test (horas × unidades/h mostradas pelo Colab) no output acima / `08_TRAINING/<run>/smoke.json`.
+Só depois descomente e rode:"""),
+    code("""# !python -m arcana.pipeline --root "$ROOT" --raw "$RAW" approve train_cpt
+# !python -m arcana.pipeline --root "$ROOT" --raw "$RAW" approve train_sft
+# !python -m arcana.pipeline --root "$ROOT" --raw "$RAW" run"""),
+    code("""import json; print(json.dumps(json.load(open(f"{ROOT}/00_ADMIN/pipeline_state.json")), indent=1, ensure_ascii=False)[:6000])"""),
+]
+
 
 def main():
     out = Path(__file__).resolve().parents[1] / "notebooks"
     out.mkdir(exist_ok=True)
     for name, cells in [("00_diagnostico_colab.ipynb", N00), ("01_inventario_ocr_rag.ipynb", N01),
-                        ("02_treino_arcana_8b_qlora.ipynb", N02)]:
+                        ("02_treino_arcana_8b_qlora.ipynb", N02), ("03_pipeline_v2.ipynb", N03)]:
         (out / name).write_text(json.dumps(nb(cells), ensure_ascii=False, indent=1), encoding="utf-8")
         print("wrote", out / name)
 

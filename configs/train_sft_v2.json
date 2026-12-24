@@ -1,0 +1,12 @@
+{
+  "run": "arcana-8b-v2-sft-lora-r64",
+  "stage": "sft",
+  "base": "$ROOT/10_MODELS/arcana-8b-v2-cpt-lora-r64/lora",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/sft_v2",
+  "max_seq": 4096,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 2,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": false,
+  "_notes": "Continues the CPT adapter. Loss only on assistant tokens. Lower LR than CPT to avoid forgetting."
+}

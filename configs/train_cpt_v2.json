@@ -1,0 +1,14 @@
+{
+  "run": "arcana-8b-v2-cpt-lora-r64",
+  "stage": "cpt",
+  "base": "unsloth/Qwen3-8B",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/cpt_v2",
+  "max_seq": 4096,
+  "lora_r": 64, "lora_alpha": 64, "lora_dropout": 0.0,
+  "train_embeddings": false,
+  "lr": 1e-4, "batch": 4, "grad_acc": 4, "epochs": 1,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": true,
+  "_notes": "LoRA bf16 on A100 (est. ~18-24 GB). On L4/T4 set load_in_4bit=true, batch=2, grad_acc=8. Embeddings off: Qwen3 tokenizer already covers PT/LA/HE; enable only if CPT eval_loss plateaus high."
+}
