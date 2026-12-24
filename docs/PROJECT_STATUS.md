@@ -11,17 +11,19 @@ _Last update: 2026-12-24_
 - 3 Colab notebooks generated (`notebooks/`), syntax-checked; **not yet executed on Colab**.
 - `.gitignore` blocks corpus, derived text, models, checkpoints, credentials.
 
+- Colab (account Astaron Eremita, `authuser=2`, **Colab Pro+**, 599.96 units): notebook 00 executed on T4 — Drive mounted,
+  `ASTARON_NEXUS/` tree (18 folders) created, repo cloned, envcheck saved in `17_LOGS/`. Runtime disconnected afterwards to save units.
+
 ## In progress
-- Colab setup (user will open Colab via the browser extension).
+- Waiting for corpus upload to Drive.
 
 ## Not done / not verified
-- No Colab session inspected yet → GPU, VRAM, compute units unknown.
 - `extract.py` OCR path and `ocr_bench.py` not yet run on real pages (will run on Colab).
 - No dataset built from the real corpus; no training; no baseline benchmark.
 - Unsloth training cell untested — API details may need adjustment on first run.
 
 ## Needs user authorization / action
-- Upload `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (7.77 GB) to `MyDrive/ASTARON_NEXUS/01_RAW_DOCUMENTS/` — check Drive free space first (free plan = 15 GB). Private Astral readings already excluded.
+- Upload `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (7.77 GB) to `MyDrive/ASTARON_NEXUS/01_RAW_DOCUMENTS/` — Drive of this account: **15 GB total, ~13 GB free** → corpus fits, but checkpoints + GGUF will not fit alongside it: keep GGUF/merged weights on a private HF repo, keep `save_total_limit=2`, or expand Drive storage (paid — needs user authorization). Private Astral readings already excluded.
 - Approve full training run after smoke-test cost estimate (compute units).
 - Hugging Face: token via Colab Secrets (`HF_TOKEN`); repos private until user decides.
 
