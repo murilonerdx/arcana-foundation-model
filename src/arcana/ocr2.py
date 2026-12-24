@@ -265,6 +265,8 @@ def cmd_bakeoff(a) -> int:
                 results[key] = {"error": f"failed (exit {proc.returncode})", "log_tail": tail}
                 continue
         results[key] = json.loads(rp.read_text(encoding="utf-8"))
+        if "raw" in results[key] and key != "rapidocr":  # re-clean with the current cleaner (no GPU rerun)
+            results[key]["texts"] = {k: clean_markup(r) for k, r in results[key]["raw"].items()}
     ok = {k: v for k, v in results.items() if "texts" in v}
     vocab = build_vocab(ext)
     # RapidOCR baseline on the ref pages is not available (they have a text layer); report it on scans only.
