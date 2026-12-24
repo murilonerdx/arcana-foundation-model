@@ -6,7 +6,8 @@ A 429/503 doubles the host delay; a second one blocks the host for the rest of t
 from __future__ import annotations
 
 import time
-import urllib.robotparser
+import re
+import urllib.robotparser  # noqa: F401  (kept for type compatibility)
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -19,6 +20,68 @@ class BudgetExceeded(Exception):
     pass
 
 
+class Robots:
+    """RFC 9309 robots.txt with Google-style wildcards ('*', '$'), longest match wins, Allow wins ties.
+    urllib.robotparser ignores wildcards, so 'Disallow: /private/*' would wrongly allow /private/x."""
+
+    def __init__(self, text: str = "", ua: str = "", disallow_all: bool = False):
+        self.disallow_all = disallow_all
+        self.rules: list[tuple[bool, str]] = []
+        self.delay: float | None = None
+        token = ua.split("/")[0].lower()
+        groups, cur, last_was_agent = [], None, False
+        for raw in text.splitlines():
+            line = raw.split("#", 1)[0].strip()
+            if ":" not in line:
+                continue
+            k, v = (x.strip() for x in line.split(":", 1))
+            k = k.lower()
+            if k == "user-agent":
+                if not last_was_agent:
+                    cur = {"agents": [], "rules": [], "delay": None}
+                    groups.append(cur)
+                cur["agents"].append(v.lower())
+                last_was_agent = True
+                continue
+            last_was_agent = False
+            if cur is None:
+                continue
+            if k in ("allow", "disallow"):
+                cur["rules"].append((k == "allow", v))
+            elif k == "crawl-delay":
+                try:
+                    cur["delay"] = float(v)
+                except ValueError:
+                    pass
+        mine = [g for g in groups if any(a != "*" and a in token for a in g["agents"])]
+        chosen = mine or [g for g in groups if "*" in g["agents"]]
+        for g in chosen:
+            self.rules += [(a, pth) for a, pth in g["rules"] if pth or not a]
+            self.delay = g["delay"] if g["delay"] is not None else self.delay
+
+    @staticmethod
+    def _rx(path: str) -> re.Pattern:
+        end = path.endswith("$")
+        body = re.escape(path[:-1] if end else path).replace(r"\*", ".*")
+        return re.compile("^" + body + ("$" if end else ""))
+
+    def can_fetch(self, url: str) -> bool:
+        if self.disallow_all:
+            return False
+        from urllib.parse import urlsplit
+        p = urlsplit(url)
+        target = (p.path or "/") + (("?" + p.query) if p.query else "")
+        best_len, allow = -1, True
+        for is_allow, path in self.rules:
+            if not path:  # "Disallow:" (empty) = allow everything
+                continue
+            if self._rx(path).match(target):
+                ln = len(path)
+                if ln > best_len or (ln == best_len and is_allow):
+                    best_len, allow = ln, is_allow
+        return allow
+
+
 @dataclass
 class Response:
     url: str
@@ -28,13 +91,19 @@ class Response:
 
     @property
     def text(self) -> str:
-        enc = "utf-8"
+        """Header charset, else <meta charset>, else strict UTF-8, else cp1252 (never silent U+FFFD)."""
+        enc = None
         if "charset=" in self.content_type:
-            enc = self.content_type.split("charset=")[-1].split(";")[0].strip() or "utf-8"
-        try:
-            return self.content.decode(enc, "replace")
-        except LookupError:
-            return self.content.decode("utf-8", "replace")
+            enc = self.content_type.split("charset=")[-1].split(";")[0].strip().strip('"') or None
+        if not enc:
+            m = re.search(rb"<meta[^>]+charset=[\"']?([A-Za-z0-9_-]+)", self.content[:4096], re.I)
+            enc = m.group(1).decode("ascii") if m else None
+        for e in [x for x in (enc, "utf-8") if x]:
+            try:
+                return self.content.decode(e)
+            except (LookupError, UnicodeDecodeError):
+                continue
+        return self.content.decode("cp1252", "replace")
 
 
 class PoliteFetcher:
@@ -43,7 +112,7 @@ class PoliteFetcher:
         self.ua = user_agent
         self.s = session or requests.Session()
         self.s.headers.update({"User-Agent": user_agent, "Accept-Language": "en,pt;q=0.8,*;q=0.5"})
-        self.robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        self.robots: dict[str, Robots | None] = {}
         self.last: dict[str, float] = {}
         self.delay: dict[str, float] = {}
         self.blocked: set[str] = set()
@@ -65,28 +134,23 @@ class PoliteFetcher:
             time.sleep(d - dt)
         self.last[host] = time.time()
 
-    def _robots(self, host: str) -> urllib.robotparser.RobotFileParser | None:
-        """None = everything allowed (404 / no rules). Raises PermissionError when host forbids all."""
+    def _robots(self, host: str) -> Robots | None:
+        """None = everything allowed (404 / no rules)."""
         if host in self.robots:
             return self.robots[host]
-        rp = urllib.robotparser.RobotFileParser()
         self._wait(host)
         self.fetches += 1
         try:
             r = self.s.get(host + "/robots.txt", timeout=20)
         except requests.RequestException:
-            rp.disallow_all = True  # unreachable robots -> be conservative
-            self.robots[host] = rp
-            return rp
-        if r.status_code in (401, 403):
-            rp.disallow_all = True
-        elif r.status_code >= 500:
-            rp.disallow_all = True
+            self.robots[host] = Robots(disallow_all=True)  # unreachable robots -> be conservative
+            return self.robots[host]
+        if r.status_code in (401, 403) or r.status_code >= 500:
+            rp = Robots(disallow_all=True)
         elif r.status_code == 200 and "text/html" not in r.headers.get("content-type", ""):
-            rp.parse(r.text.splitlines())
-            cd = rp.crawl_delay(self.ua)
-            if cd:
-                self.delay[host] = max(float(cd), self.limits.min_delay_s)
+            rp = Robots(r.text, self.ua)
+            if rp.delay:
+                self.delay[host] = max(float(rp.delay), self.limits.min_delay_s)
         else:
             rp = None  # 404 or an HTML page instead of robots rules -> no restrictions
         self.robots[host] = rp
@@ -94,9 +158,10 @@ class PoliteFetcher:
 
     def allowed(self, url: str) -> bool:
         rp = self._robots(self.host(url))
-        return True if rp is None else rp.can_fetch(self.ua, url)
+        return True if rp is None else rp.can_fetch(url)
 
-    def get(self, url: str, params: dict | None = None, accept: str | None = None, timeout: int = 40) -> Response:
+    def get(self, url: str, params: dict | None = None, accept: str | None = None, timeout: int = 40,
+            max_bytes: int | None = None) -> Response:
         if not self.budget_left():
             raise BudgetExceeded(f"fetch budget reached ({self.fetches})")
         host = self.host(url)
@@ -121,9 +186,9 @@ class PoliteFetcher:
         buf, size = [], 0
         for chunk in r.iter_content(65536):
             size += len(chunk)
-            if size > self.limits.max_bytes:
+            if size > (max_bytes or self.limits.max_bytes):
                 r.close()
-                raise ValueError(f"too_large: >{self.limits.max_bytes} bytes")
+                raise ValueError(f"too_large: >{max_bytes or self.limits.max_bytes} bytes")
             buf.append(chunk)
         return Response(r.url, r.status_code, r.headers.get("content-type", ""), b"".join(buf))
 

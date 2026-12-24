@@ -173,3 +173,21 @@ def test_relicense_rewrites_catalog_and_text(env):
         rec = json.loads((paths.root / e["text_path"]).open(encoding="utf-8").readline())
         assert rec["license"] == "copyrighted_unknown" and rec["train_eligible"] is False
     assert orch.sink.maybe_cut_dataset(force=True) is None  # nothing trainable left
+
+
+def test_robots_wildcards():
+    from arcana.harvest.http import Robots
+    r = Robots("User-Agent: *\nDisallow: /private/*\nDisallow: /w/\nAllow: /w/load.php?\n", "Arcana/0.1")
+    assert not r.can_fetch("https://x/private/a") and r.can_fetch("https://x/dee/sl3189.htm")
+    assert not r.can_fetch("https://x/w/api.php") and r.can_fetch("https://x/w/load.php?a=1")
+
+
+def test_crawl_scope():
+    from arcana.harvest.config import PRIORITY_CRAWLS
+    from arcana.harvest.sources import CrawlAdapter
+    ea = CrawlAdapter(PRIORITY_CRAWLS[0])
+    assert ea.in_scope("https://www.esotericarchives.com/dee/sl3188.htm")
+    assert not ea.in_scope("https://www.esotericarchives.com/style/avesta_new.css")
+    assert not ea.in_scope("https://www.esotericarchives.com/private/x.htm")
+    dm = CrawlAdapter(PRIORITY_CRAWLS[2])
+    assert dm.in_scope("https://daemons.com.br/anjos/Achaiah/") and not dm.in_scope("https://daemons.com.br/cursos/x/")

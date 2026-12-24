@@ -73,10 +73,38 @@ SPAM_PATTERNS = [
     "lost love", "love spell caster", "spell caster", "bring back your ex", "whatsapp", "call or whatsapp",
     "money spell that works", "lottery spell", "powerful spells", "instant results", "guaranteed results",
     "order now", "% off", "subscribe now", "limited offer", "crypto", "bitcoin",
+    "usb flash drive", "buy usb drive", "get the drive", "in stock", "sku", "shipping",
 ]
 BLOCK_SIGNALS = ["captcha", "cf-challenge", "verify you are human", "are you a robot", "access denied",
                  "please enable javascript and cookies", "sign in to continue", "log in to continue",
                  "subscribe to read", "members only"]
+
+
+# User-designated priority sources: crawled deep (BFS inside scope), relevance filter skipped (curated),
+# quality / language / dedupe / login-wall checks still apply. Rights recorded per item.
+PEP = "© Joseph H. Peterson (transcription, edition, notes); underlying historical text may be public domain"
+PRIORITY_CRAWLS = [
+    {"name": "crawl_esotericarchives", "label": "PRIORITY esotericarchives.com (Dee + primary sources)",
+     "seeds": ["https://www.esotericarchives.com/dee/sl3189.htm", "https://www.esotericarchives.com/dee/",
+               "https://www.esotericarchives.com/dee/sl3188.htm", "https://www.esotericarchives.com/sitemap.htm",
+               "https://www.esotericarchives.com/solomon/"],
+     "scope": [r"^https://www\.esotericarchives\.com/[^?]*\.(htm|html|pdf)$", r"^https://www\.esotericarchives\.com/[a-z0-9_]+/$"],
+     "exclude": [r"/(style|private|ianua|fonts|images?)/", r"\.(jpe?g|png|gif|css|js)$"],
+     "license": "copyrighted_unknown", "basis": PEP, "max_depth": 3, "priority": 1,
+     "prefer": [r"/dee/", r"/(soyga|solomon|agrippa|tritheim|abano|arbatel|picatrix|necronom)/"]},
+    {"name": "crawl_enochian_org", "label": "PRIORITY enochian.org",
+     "seeds": ["https://www.enochian.org/pages/enochian"],
+     "scope": [r"^https://www\.enochian\.org/(pages|blogs/articles)/[^?]+$"],
+     "exclude": [r"/(cart|checkout|account|orders|products|collections)"],
+     "license": "copyrighted_unknown", "basis": "modern site content, all rights reserved by default",
+     "max_depth": 2, "priority": 2},
+    {"name": "crawl_daemons", "label": "PRIORITY daemons.com.br (anjos / ritual / demonios)",
+     "seeds": ["https://daemons.com.br/anjos/", "https://daemons.com.br/ritual/", "https://daemons.com.br/demonios/"],
+     "scope": [r"^https://daemons\.com\.br/(anjos|ritual|demonios)/[^?]*$"],
+     "exclude": [r"/(wp-admin|wp-json|feed|tag|author|page/\d+)/", r"\.(jpe?g|png|gif|css|js)$"],
+     "license": "copyrighted_unknown", "basis": "modern copyrighted site content (daemons.com.br)",
+     "max_depth": 2, "priority": 3},
+]
 
 
 @dataclass
@@ -87,6 +115,7 @@ class Limits:
     per_topic_candidates: int = 8  # candidate URLs per topic per source
     min_delay_s: float = 3.0       # per-host politeness delay (robots crawl-delay wins if larger)
     max_bytes: int = 12_000_000    # per response
+    max_scan_bytes: int = 150_000_000  # original scans (PDF) of old printed books / manuscripts
     max_text_chars: int = 1_500_000  # skip larger texts (whole multi-volume books)
     min_text_chars: int = 1500
     min_quality: float = 0.5

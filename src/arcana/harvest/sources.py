@@ -252,13 +252,90 @@ class ArchiveAdapter:
             lic, basis = "cc_by_sa", f"archive_licenseurl:{lic_url}"
         else:
             lic, basis = "copyrighted_unknown", "no_license_evidence"
+        raw_pdf, pdf_note = None, None
+        if lic == "public_domain":  # keep the original scan of old books when it is not huge
+            pdfs = sorted((int(x.get("size", 0) or 0), x["name"]) for x in md.get("files", [])
+                          if x.get("name", "").lower().endswith(".pdf") and x.get("format") in ("Text PDF", "Image Container PDF", None))
+            if pdfs and 0 < pdfs[0][0] <= f.limits.max_scan_bytes:
+                try:
+                    pr = f.get(f"https://archive.org/download/{ident}/{quote(pdfs[0][1])}", timeout=300,
+                               max_bytes=f.limits.max_scan_bytes)
+                    if pr.status == 200 and pr.content[:5] == b"%PDF-":
+                        raw_pdf, pdf_note = pr.content, pr.url
+                except (ValueError, ConnectionError, PermissionError) as ex:
+                    pdf_note = f"scan_not_saved:{ex}"[:200]
         creator = meta.get("creator")
         if isinstance(creator, list):
             creator = "; ".join(creator)
         return Document(url=canonical_url(c.url), title=str(meta.get("title") or c.title or ident), source=self.name,
                         text=r.text, kind="text", license_hint=lic, license_basis=basis, author=creator,
-                        year=year or None, meta={"identifier": ident, "fulltext_url": r.url,
-                                                 "language": meta.get("language")})
+                        year=year or None, raw_pdf=raw_pdf,
+                        meta={"identifier": ident, "fulltext_url": r.url, "language": meta.get("language"),
+                              "scan_pdf": pdf_note})
+
+
+# --------------------------------------------------------------------------- Wellcome Collection
+class WellcomeAdapter:
+    """Wellcome Collection catalogue API (no key): works whose digitised copy carries the Public Domain Mark.
+    Per volume: original scan PDF (iiif /pdf/, robots Crawl-delay 30 s honored) + raw OCR text (text/v1)."""
+    name = "wellcome"
+    API = "https://api.wellcomecollection.org/catalogue/v2/works"
+
+    def __init__(self, pd_cutoff_year: int | None = None):
+        self.cutoff = pd_cutoff_year or (time.gmtime().tm_year - 96)
+
+    def search(self, topic, query, f, n):
+        data = f.get_json(self.API, params={"query": query, "items.locations.license": "pdm",
+                                            "include": "items,production,contributors", "pageSize": n})
+        out = []
+        for w in data.get("results", [])[:n]:
+            man = [l for it in w.get("items", []) for l in it.get("locations", [])
+                   if l.get("locationType", {}).get("id") == "iiif-presentation"
+                   and l.get("license", {}).get("id") == "pdm"]
+            if not man:
+                continue
+            prod = "; ".join(p.get("label", "") for p in w.get("production", []))
+            who = "; ".join(c.get("agent", {}).get("label", "") for c in w.get("contributors", []))
+            out.append(Candidate(man[0]["url"], w.get("title"), self.name,
+                                 {"work_id": w["id"], "production": prod, "author": who or None,
+                                  "work_url": f"https://wellcomecollection.org/works/{w['id']}"}))
+        return out
+
+    def fetch(self, c, f):
+        m = f.get_json(c.url, timeout=60)
+        if m.get("manifests"):  # multi-volume: each volume becomes its own candidate
+            kids = [v["@id"] for v in m["manifests"]]
+            return Document(url=canonical_url(c.url), title=c.title or str(m.get("label")), source=self.name,
+                            text="", kind="pdf", child_links=kids, is_toc=True, meta=dict(c.meta))
+        lic_url = str(m.get("license") or "")
+        prod = c.meta.get("production") or ""
+        years = [int(y) for y in re.findall(r"\b(1[0-9]{3})\b", prod)]
+        if "publicdomain" not in lic_url:
+            lic, basis = "copyrighted_unknown", f"wellcome_license:{lic_url or 'none'}"
+        elif years and min(years) > self.cutoff:
+            lic, basis = "copyrighted_unknown", f"wellcome_pdm_but_published_{min(years)}"
+        else:
+            lic, basis = "public_domain", f"wellcome_public_domain_mark;production:{prod or 'unknown'}"
+        rend = {r.get("format"): r["@id"] for r in (m.get("sequences") or [{}])[0].get("rendering", []) or []}
+        if "text/plain" not in rend:
+            raise ValueError("no_fulltext")
+        t = f.get(rend["text/plain"], timeout=120)
+        if t.status != 200:
+            raise ConnectionError(f"http_{t.status}")
+        raw_pdf, note = None, None
+        if "application/pdf" in rend:
+            try:
+                pr = f.get(rend["application/pdf"], timeout=600, max_bytes=f.limits.max_scan_bytes)
+                if pr.status == 200 and pr.content[:5] == b"%PDF-":
+                    raw_pdf, note = pr.content, pr.url
+            except (ValueError, ConnectionError, PermissionError) as ex:
+                note = f"scan_not_saved:{ex}"[:200]
+        vol = str(m.get("label") or "")
+        label = (c.title or vol) + (f" — {vol}" if c.title and vol.lower().startswith("volume") else "")
+        return Document(url=canonical_url(c.url), title=label, source=self.name, text=t.text, kind="pdf",
+                        license_hint=lic, license_basis=basis, author=c.meta.get("author"),
+                        year=str(min(years)) if years else None, raw_pdf=raw_pdf,
+                        meta={**c.meta, "manifest": c.url, "scan_pdf": note, "fulltext_url": t.url})
 
 
 # --------------------------------------------------------------------------- Project Gutenberg
@@ -413,11 +490,63 @@ class SiteIndexAdapter:
         return self.default_license, f"{self.name}_default"
 
 
+class CrawlAdapter(SiteIndexAdapter):
+    """Deep BFS crawl of a user-designated site inside scope regexes. Candidates come from seeds and from
+    links of every fetched page (depth tracked in candidate meta); no topic relevance filter (curated)."""
+
+    def __init__(self, spec: dict):
+        super().__init__(spec["name"], spec["seeds"], default_license=spec["license"], follow_toc=False)
+        self.spec = spec
+        self.scope = [re.compile(x) for x in spec["scope"]]
+        self.exclude = [re.compile(x) for x in spec.get("exclude", [])]
+        self.max_depth = spec.get("max_depth", 2)
+
+    def in_scope(self, url: str) -> bool:
+        u = url.split("#")[0]
+        return any(r.search(u) for r in self.scope) and not any(r.search(u) for r in self.exclude)
+
+    def search(self, topic, query, f, n):  # seeds only; the crawl frontier grows from fetched pages
+        return [Candidate(s, None, self.name, {"depth": 0}) for s in self.spec["seeds"]]
+
+    def fetch(self, c: Candidate, f: PoliteFetcher) -> Document:
+        r = f.get(c.url)
+        if r.status != 200:
+            raise ConnectionError(f"http_{r.status}")
+        depth = int(c.meta.get("depth", 0))
+        if "pdf" in r.content_type or r.content[:5] == b"%PDF-":
+            text, ptitle = pdf_bytes_text(r.content)
+            doc = Document(url=canonical_url(r.url), title=ptitle or c.title or c.url.rsplit("/", 1)[-1],
+                           source=self.name, text=text, kind="pdf", raw_pdf=r.content)
+            links = []
+        else:
+            text, links, dens, sig = html_to_text(r.text, base_url=r.url)
+            soup_title = BeautifulSoup(r.text, "lxml").title
+            doc = Document(url=canonical_url(r.url), title=(soup_title.get_text(" ", strip=True) if soup_title
+                                                           else "") or c.title or c.url,
+                           source=self.name, text=strip_boilerplate(text), kind="html", render_url=r.url,
+                           link_density=dens, raw_html_signals=sig)
+            # author line of the page, when stated (meta author)
+            m = BeautifulSoup(r.text, "lxml").find("meta", attrs={"name": "author"})
+            doc.author = (m.get("content") or None) if m else None
+        lic, basis = self._license(doc.text)
+        doc.license_hint = lic if lic == "public_domain" and self.spec["license"] == "public_domain" \
+            else self.spec["license"]
+        doc.license_basis = self.spec["basis"]
+        if depth < self.max_depth:
+            doc.child_links = [h.split("#")[0] for h, _ in links if self.in_scope(h)]
+            doc.child_links = list(dict.fromkeys(x for x in doc.child_links if x.split("#")[0] != r.url))
+        doc.meta = {"trusted_source": True, "depth": depth, "crawl": self.name}
+        # pure index/listing pages: their links are crawled, the page itself is not archived
+        doc.is_toc = doc.kind == "html" and doc.link_density > 0.5 and len(doc.child_links) >= 3
+        return doc
+
+
 def default_adapters() -> dict:
     ads = [
         WikimediaAdapter("wikipedia", "en"),
         WikimediaAdapter("wikisource", "en"),
         ArchiveAdapter(),
+        WellcomeAdapter(),
         GutenbergAdapter(),
         SiteIndexAdapter("sacred_texts", ["https://sacred-texts.com/eso/index.htm",
                                           "https://sacred-texts.com/grim/index.htm",
@@ -431,4 +560,6 @@ def default_adapters() -> dict:
                          default_license="copyrighted_unknown"),
         SiteIndexAdapter("hermetic_library", ["https://hermetic.com/"], default_license="copyrighted_unknown"),
     ]
+    from .config import PRIORITY_CRAWLS
+    ads += [CrawlAdapter(spec) for spec in PRIORITY_CRAWLS]
     return {a.name: a for a in ads}

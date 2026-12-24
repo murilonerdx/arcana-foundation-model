@@ -82,7 +82,7 @@ class PdfRenderer:
             self.fetcher.fetches += 1
         page = self._ctx.new_page()
         try:
-            page.goto(url, wait_until="load", timeout=60000)
+            page.goto(url, wait_until="load", timeout=120000)
             page.emulate_media(media="print")
             page.pdf(path=str(out), format="A4", print_background=True,
                      margin={"top": "12mm", "bottom": "12mm", "left": "10mm", "right": "10mm"})
@@ -175,6 +175,7 @@ class ImplementationAgent:
         }
         with self.paths.catalog.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        self.export_doc(entry, doc.text)
         with self.paths.rag_queue.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"doc_id": doc_id, "text_path": entry["text_path"], "license": v.license,
                                 "rag_only": v.rag_only, "queued_at": retrieved}) + "\n")
@@ -182,6 +183,67 @@ class ImplementationAgent:
                             "license": v.license, "topic": topic, "source": doc.source, "title": doc.title,
                             "chars": len(doc.text), "train_eligible": v.train_eligible})
         return entry
+
+    # ------------------------------------------------------------------ export for the main pipeline
+    def export_doc(self, e: dict, text: str) -> Path:
+        """export/<source>/<doc_id>.md (clean text with a provenance header) + <doc_id>.meta.json."""
+        d = self.paths.root / "export" / e["source"]
+        d.mkdir(parents=True, exist_ok=True)
+        meta = {k: e.get(k) for k in ("doc_id", "title", "author", "year", "url", "retrieved_at", "license",
+                                      "license_basis", "language", "sha256", "pdf_sha256", "source", "topic",
+                                      "train_eligible", "rag_only", "synthetic", "pdf_path", "text_path")}
+        meta["pdf_drive_path"] = f"{self.remote}/{e['pdf_path']}"
+        meta["private"] = "never publish"
+        head = (f"# {e['title']}\n\n- url: {e['url']}\n- retrieved_at: {e['retrieved_at']}\n"
+                f"- license: {e['license']} ({e['license_basis']})\n- sha256: {e['sha256']}\n\n---\n\n")
+        (d / f"{e['doc_id']}.md").write_text(head + text, encoding="utf-8")
+        (d / f"{e['doc_id']}.meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1),
+                                                    encoding="utf-8")
+        return d
+
+    def export_all(self) -> int:
+        n = 0
+        for line in self.paths.catalog.open(encoding="utf-8"):
+            e = json.loads(line)
+            tp = self.paths.root / e["text_path"]
+            if tp.exists():
+                self.export_doc(e, "\n\n".join(json.loads(x)["text"] for x in tp.open(encoding="utf-8")))
+                n += 1
+        return n
+
+    # ------------------------------------------------------------------ withdraw (human review)
+    def withdraw(self, doc_ids: list[str], reason: str) -> list[str]:
+        """Remove docs that should not have been accepted: files move to withdrawn/, catalog line dropped,
+        URL marked rejected (never re-harvested). Refuses docs already in a dataset or on Drive."""
+        rows = [r for r in self.state.docs_where() if r["doc_id"] in doc_ids]
+        bad = [r["doc_id"] for r in rows if r["dataset_version"] or r["uploaded"]]
+        if bad:
+            raise ValueError(f"already in a dataset or uploaded (remove on Drive by hand first): {bad}")
+        wd = self.paths.root / "withdrawn"
+        wd.mkdir(exist_ok=True)
+        ids = {r["doc_id"] for r in rows}
+        keep = []
+        for line in self.paths.catalog.open(encoding="utf-8"):
+            e = json.loads(line)
+            if e["doc_id"] in ids:
+                for rel in (e["pdf_path"], e["text_path"], f"export/{e['source']}/{e['doc_id']}.md",
+                            f"export/{e['source']}/{e['doc_id']}.meta.json"):
+                    src = self.paths.root / rel
+                    if src.exists():
+                        src.replace(wd / src.name)
+                e["withdrawn"] = reason
+                (wd / f"{e['doc_id']}.catalog.json").write_text(json.dumps(e, ensure_ascii=False), encoding="utf-8")
+            else:
+                keep.append(line.rstrip("\n"))
+        tmp = self.paths.catalog.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
+        tmp.replace(self.paths.catalog)
+        with self.state.batch():
+            for r in rows:
+                self.state.db.execute("UPDATE urls SET status='rejected', reason=? WHERE canonical=?",
+                                      (f"withdrawn:{reason}"[:300], r["canonical"]))
+                self.state.db.execute("DELETE FROM docs WHERE doc_id=?", (r["doc_id"],))
+        return sorted(ids)
 
     # ------------------------------------------------------------------ rights review
     def relicense(self, license_: str, basis: str, doc_ids: list[str] | None = None,
@@ -224,6 +286,9 @@ class ImplementationAgent:
             return {"mode": self.upload_mode, "files": 0}
         rels = [p for r in rows for p in (f"pdf/{r['doc_id']}.pdf", f"text/{r['doc_id']}.jsonl")
                 if (self.paths.root / p).exists()]
+        rels += [p for r in rows for p in (f"export/{r['source']}/{r['doc_id']}.md",
+                                           f"export/{r['source']}/{r['doc_id']}.meta.json")
+                 if (self.paths.root / p).exists()]
         rels += ["catalog.jsonl", "rag_queue.jsonl"]
         if self.upload_mode == "drive_dir":  # Colab with Drive mounted
             dest = Path(self.drive_dir)

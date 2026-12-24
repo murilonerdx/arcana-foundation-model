@@ -86,6 +86,16 @@ def main(argv=None) -> int:
     rl.add_argument("--basis", required=True, help="why (kept in license_basis)")
     rl.add_argument("--doc-ids", dest="doc_ids", help="comma list")
     rl.add_argument("--source", help="all docs from this source")
+    cr = sub.add_parser("crawl", help="deep crawl of the user-designated priority sites (config.PRIORITY_CRAWLS)")
+    common(cr)
+    cr.add_argument("--only", help="comma list of crawl names, e.g. crawl_esotericarchives")
+    cr.add_argument("--max-pages", type=int, default=50)
+    ex = sub.add_parser("export", help="(re)write export/<source>/<doc_id>.md + .meta.json for all docs")
+    common(ex)
+    wd = sub.add_parser("withdraw", help="remove wrongly accepted docs (not yet uploaded / versioned)")
+    common(wd)
+    wd.add_argument("doc_ids", help="comma list")
+    wd.add_argument("--reason", required=True)
     rg = sub.add_parser("rag")
     rg.add_argument("--dir")
     rg.add_argument("--out", default=None)
@@ -126,6 +136,14 @@ def main(argv=None) -> int:
             orch.loop(a.interval, a.topics, a.max_pages, a.iterations)
         except KeyboardInterrupt:
             print("loop stopped by user; state is checkpointed", file=sys.stderr)
+    elif a.cmd == "crawl":
+        labels = orch.add_priority_crawls(a.only.split(",") if a.only else None)
+        res = orch.run(len(labels), a.max_pages, upload=a.upload != "none", cut_dataset=True, only_topics=labels)
+        print(json.dumps(res, ensure_ascii=False, indent=1, default=str))
+    elif a.cmd == "export":
+        print(json.dumps({"exported": orch.sink.export_all()}))
+    elif a.cmd == "withdraw":
+        print(json.dumps({"withdrawn": orch.sink.withdraw(a.doc_ids.split(","), a.reason)}))
     elif a.cmd == "relicense":
         ids = orch.sink.relicense(a.license, a.basis, a.doc_ids.split(",") if a.doc_ids else None, a.source)
         print(json.dumps({"relicensed": ids, "license": a.license}, indent=1))

@@ -138,7 +138,8 @@ class ValidationAgent:
         if len(text) < L.min_text_chars:
             v.reason = f"too_short:{len(text)}"
             return v
-        if len(text) > L.max_text_chars:
+        trusted = bool(doc.meta.get("trusted_source"))  # user-designated priority site
+        if len(text) > L.max_text_chars * (4 if trusted else 1):
             v.reason = f"too_long:{len(text)}"
             return v
         f_head = fold(text[:5000]) + " " + doc.raw_html_signals
@@ -146,29 +147,35 @@ class ValidationAgent:
             v.reason = "blocked_or_login_wall"
             return v
         v.spam = spam_score(doc)
-        if len(v.spam["hits"]) >= 3 or v.spam["phones"] >= 2 or (v.spam["hits"] and doc.link_density > 0.45):
+        if not trusted and len(v.spam["hits"]) >= 3 or v.spam["phones"] >= 2 or (v.spam["hits"] and doc.link_density > 0.45):
             v.reason = f"spam_commercial:{','.join(v.spam['hits'][:3])}"
             return v
         v.language = guess_language(text)
-        if v.language not in LANGS:
+        if trusted and v.language not in LANGS:  # e.g. Enochian word lists, Loagaeth letter tables
+            v.flags.append(f"language_{v.language}_kept_priority_source")
+        elif v.language not in LANGS:
             v.reason = f"language:{v.language}"
             return v
         sample = text[:20000] if len(text) <= 60000 else (text[:10000] + "\n" + text[len(text) // 2:][:10000])
         v.quality = quality_score(sample)
-        if v.quality < L.min_quality:
+        if trusted and v.quality < L.min_quality:  # letter grids / tables score low but are primary sources
+            v.flags.append("low_quality_score_kept_priority_source")
+        elif v.quality < L.min_quality:
             v.reason = f"low_quality:{v.quality}"
             return v
         v.relevance = relevance(text, doc.title, topic, query)
-        if not v.relevance["name_ok"]:
+        if trusted:
+            v.flags.append("priority_source_relevance_not_filtered")
+        elif not v.relevance["name_ok"]:
             v.reason = "off_topic_name"
             return v
-        if v.relevance["lexicon_per_1k"] < L.min_lexicon_per_1k:  # long unrelated books pick up stray words
+        elif v.relevance["lexicon_per_1k"] < L.min_lexicon_per_1k:  # long unrelated books pick up stray words
             v.reason = f"off_topic_density:{v.relevance['lexicon_per_1k']}"
             return v
-        if v.relevance["lexicon_distinct"] < L.min_lexicon_distinct:  # e.g. a blues musician named John Dee
+        elif v.relevance["lexicon_distinct"] < L.min_lexicon_distinct:  # e.g. a blues musician named John Dee
             v.reason = f"off_topic_lexicon:{v.relevance['lexicon_distinct']}"
             return v
-        if v.relevance["score"] < L.min_relevance:
+        elif v.relevance["score"] < L.min_relevance:
             v.reason = f"off_topic:{v.relevance['score']}"
             return v
         v.sha256 = text_sha(text)

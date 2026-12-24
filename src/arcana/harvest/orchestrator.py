@@ -82,6 +82,29 @@ class Orchestrator:
                     [(n, q, p, time.time()) for n, q, p in SEED_TOPICS])
             self.state.put("seeded", True)
 
+    def add_priority_crawls(self, names: list[str] | None = None) -> list[str]:
+        """Register user-designated deep crawls as active topics (picked before any pending topic)."""
+        from .config import PRIORITY_CRAWLS
+        out = []
+        for spec in PRIORITY_CRAWLS:
+            if names and spec["name"] not in names:
+                continue
+            ad = self.adapters.get(spec["name"])
+            if ad is None:
+                continue
+            self.state.add_topic(spec["label"], spec["label"], 0, -100 + spec.get("priority", 0))
+            row = self.state.db.execute("SELECT * FROM topics WHERE name=?", (spec["label"],)).fetchone()
+            if row["status"] == "pending":
+                self.search(row, only=[spec["name"]])  # seeds -> candidates, status active
+                # a seed already known as an unprocessed candidate of another topic is moved to the crawl
+                with self.state.batch():
+                    for s in spec["seeds"]:
+                        self.state.db.execute(
+                            "UPDATE urls SET topic=?, source=?, meta=? WHERE canonical=? AND status='candidate'",
+                            (spec["label"], spec["name"], json.dumps({"depth": 0}), canonical_url(s)))
+            out.append(spec["label"])
+        return out
+
     def add_topic(self, name: str, query: str | None = None, priority: int = 20) -> bool:
         return self.state.add_topic(name, query or name, 0, priority)
 
@@ -106,9 +129,12 @@ class Orchestrator:
         return added
 
     # ------------------------------------------------------------------ one topic
-    def search(self, t) -> int:
+    def search(self, t, only: list[str] | None = None) -> int:
         n = 0
+        crawl_names = {k for k, a in self.adapters.items() if k.startswith("crawl_")}
         for name, ad in self.adapters.items():
+            if (only and name not in only) or (not only and name in crawl_names):
+                continue  # crawl adapters only serve their own priority topic
             try:
                 cands = ad.search(t["name"], t["query"], self.fetcher, self.limits.per_topic_candidates)
             except BudgetExceeded:
@@ -126,15 +152,34 @@ class Orchestrator:
 
     def process_topic(self, t, stats: Counter, max_pages: int) -> None:
         if t["status"] == "pending":
-            self.search(t)
+            from .config import PRIORITY_CRAWLS
+            crawl = [s["name"] for s in PRIORITY_CRAWLS if s["label"] == t["name"]]
+            self.search(t, only=crawl or None)
         while True:  # re-query: TOC pages add chapter candidates while we work
             rows = self.state.candidates(t["name"], list(self.adapters))
             if not rows:
                 break
+            rows = self._prefer(t["name"], rows)[:10]  # small batches: newly found preferred URLs go first
             if not self._process_rows(t, rows, stats, max_pages):
                 return  # budget hit: topic stays 'active' -> resumed next run
+        if self.state.candidates(t["name"]):  # left for adapters not enabled in this run
+            return
         fresh = self.state.db.execute("SELECT accepted FROM topics WHERE name=?", (t["name"],)).fetchone()
         self.state.set_topic(t["name"], status="done" if fresh["accepted"] else "exhausted", covered_at=time.time())
+
+    @staticmethod
+    def _prefer(topic: str, rows: list) -> list:
+        """Priority crawls: URLs matching the spec's `prefer` patterns first (e.g. /dee/), then BFS order."""
+        from .config import PRIORITY_CRAWLS
+        spec = next((s for s in PRIORITY_CRAWLS if s["label"] == topic), None)
+        if not spec or not spec.get("prefer"):
+            return rows
+        pats = [re.compile(p) for p in spec["prefer"]]
+
+        def rank(r):
+            hit = next((i for i, p in enumerate(pats) if p.search(r["url"])), len(pats))
+            return (hit, json.loads(r["meta"] or "{}").get("depth", 9))
+        return sorted(rows, key=rank)
 
     def _process_rows(self, t, rows, stats: Counter, max_pages: int) -> bool:
         for row in rows:
@@ -157,8 +202,21 @@ class Orchestrator:
                 self.state.mark_url(row["canonical"], "error", f"{type(ex).__name__}:{ex}"[:300])
                 stats["errors"] += 1
                 continue
+            if doc.meta.get("crawl") and doc.child_links:  # deep crawl: in-scope links become candidates
+                d = int(doc.meta.get("depth", 0)) + 1
+                with self.state.batch():
+                    for h in doc.child_links:
+                        cu = canonical_url(h)
+                        if self.state.add_candidate(cu, h, t["name"], doc.source, None, {"depth": d}):
+                            stats["crawl_queued"] += 1
+                        else:  # known but unprocessed under a regular adapter: the deep crawl takes it over
+                            self.state.db.execute(
+                                "UPDATE urls SET topic=?, source=?, meta=? WHERE canonical=? AND status='candidate'"
+                                " AND source NOT LIKE 'crawl_%'", (t["name"], doc.source, json.dumps({"depth": d}), cu))
             if doc.is_toc:  # landing / table-of-contents page: queue its chapters, do not archive the TOC
-                n = sum(self.state.add_candidate(canonical_url(h), h, t["name"], doc.source, None)
+                kid_meta = {k: v for k, v in doc.meta.items() if k not in ("depth",)}
+                n = sum(self.state.add_candidate(canonical_url(h), h, t["name"], doc.source,
+                                                 doc.title if doc.source == "wellcome" else None, kid_meta)
                         for h in doc.child_links[:12])
                 self.state.mark_url(row["canonical"], "rejected", f"toc_page:queued_{n}")
                 stats["reject:toc_page"] += 1
@@ -193,7 +251,8 @@ class Orchestrator:
         return True
 
     # ------------------------------------------------------------------ run / loop
-    def run(self, topics: int = 3, max_pages: int = 20, upload: bool = True, cut_dataset: bool = True) -> dict:
+    def run(self, topics: int = 3, max_pages: int = 20, upload: bool = True, cut_dataset: bool = True,
+            only_topics: list[str] | None = None) -> dict:
         with Lock(self.paths.root / ".lock"):
             self.seed()
             self.limits.max_pages = max_pages
@@ -204,7 +263,8 @@ class Orchestrator:
             picked = []
             try:
                 while len(picked) < topics and stats["accepted"] < max_pages and self.fetcher.budget_left():
-                    nxt = [t for t in self.state.next_topics(topics + len(picked)) if t["name"] not in picked]
+                    nxt = [t for t in self.state.next_topics(topics + len(picked) + 200) if t["name"] not in picked
+                           and (not only_topics or t["name"] in only_topics)]
                     if not nxt:
                         break
                     t = nxt[0]
