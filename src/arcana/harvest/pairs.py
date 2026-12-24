@@ -1,0 +1,391 @@
+"""Manuscript / old-print training pairs: (page image, transcription) for a future vision model.
+
+Nothing here trains anything. Each pair is written as
+    pairs/<source>/<pair_id>.jpg   page image (long side <= MAX_SIDE px; original kept as .jp2/.png when it can't convert)
+    pairs/<source>/<pair_id>.txt   page transcription
+    pairs/<source>/<pair_id>.json  provenance: urls, licenses (image and text separately), granularity, lines+bbox
+and one line per pair in pairs_catalog.jsonl.
+
+Sources (all robots.txt-checked through PoliteFetcher):
+- wikisource  Page: namespace: scan page + human-proofread transcription (best alignment; quality >= 3 only)
+- wellcome    IIIF v2 manifests with a Public Domain Mark: canvas image + ALTO OCR (line level, machine OCR)
+- archive     pre-cutoff scans: <stem>_jp2.zip member + <stem>_djvu.xml page (line level, machine OCR), matched
+              by the page file name, never by position, so a skipped leaf can't shift the alignment.
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import quote, unquote, urljoin
+
+from .http import BudgetExceeded, PoliteFetcher
+
+MAX_SIDE = 2000
+WS_MIN_QUALITY = 3  # ProofreadPage: 3 = proofread, 4 = validated
+_PAGE_LINK = re.compile(r'href="(/wiki/Page:[^"#?]+)"')
+_INDEX_LINK = re.compile(r'href="(/wiki/Index:[^"#?]+)"')
+
+
+def _slug(s: str, n: int = 60) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", unquote(s)).strip("_")[:n] or "x"
+
+
+@dataclass
+class Pair:
+    pair_id: str
+    source: str
+    image_bytes: bytes
+    image_ext: str
+    text: str
+    granularity: str            # "page" | "line"
+    text_kind: str              # "human_proofread" | "machine_ocr"
+    image_license: str
+    image_license_basis: str
+    text_license: str
+    text_license_basis: str
+    image_url: str
+    page_url: str
+    work_title: str = ""
+    page_no: int | None = None
+    lines: list = field(default_factory=list)   # [{"text":..., "bbox":[x0,y0,x1,y1]}] in original px
+    quality: int | None = None
+    meta: dict = field(default_factory=dict)
+
+
+class PairSink:
+    def __init__(self, root: Path):
+        self.root = root / "pairs"
+        self.catalog = root / "pairs_catalog.jsonl"
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def exists(self, source: str, pair_id: str) -> bool:
+        return (self.root / source / f"{pair_id}.json").exists()
+
+    def save(self, p: Pair) -> dict:
+        d = self.root / p.source
+        d.mkdir(parents=True, exist_ok=True)
+        img, ext, size, scale = _normalize_image(p.image_bytes, p.image_ext)
+        (d / f"{p.pair_id}.{ext}").write_bytes(img)
+        (d / f"{p.pair_id}.txt").write_text(p.text, encoding="utf-8")
+        lines = [{"text": l["text"], "bbox": [round(v * scale) for v in l["bbox"]]} if l.get("bbox") else l
+                 for l in p.lines]
+        meta = {
+            "pair_id": p.pair_id, "source": p.source, "image_path": f"pairs/{p.source}/{p.pair_id}.{ext}",
+            "text_path": f"pairs/{p.source}/{p.pair_id}.txt", "image_size": size,
+            "granularity": p.granularity, "text_kind": p.text_kind, "quality": p.quality,
+            "image_license": p.image_license, "image_license_basis": p.image_license_basis,
+            "text_license": p.text_license, "text_license_basis": p.text_license_basis,
+            "image_url": p.image_url, "source_url": p.page_url, "work_title": p.work_title,
+            "page_no": p.page_no, "chars": len(p.text), "lines": lines,
+            "retrieved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": False,
+            "meta": p.meta,
+        }
+        tmp = d / f"{p.pair_id}.json.tmp"
+        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(d / f"{p.pair_id}.json")   # .json last: its presence means the pair is complete
+        row = {k: v for k, v in meta.items() if k != "lines"} | {"n_lines": len(lines)}
+        with self.catalog.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        return meta
+
+
+def _normalize_image(data: bytes, ext: str) -> tuple[bytes, str, list, float]:
+    """JPEG, long side <= MAX_SIDE. Returns (bytes, ext, [w, h], scale applied to original coordinates)."""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.load()
+        w, h = im.size
+        scale = min(1.0, MAX_SIDE / max(w, h))
+        if scale < 1.0:
+            im = im.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=90)
+        return buf.getvalue(), "jpg", list(im.size), scale
+    except Exception:  # unreadable here (e.g. jp2 without openjpeg): keep original bytes, no rescale
+        return data, ext, [], 1.0
+
+
+def _image_width(data: bytes) -> int | None:
+    try:
+        from PIL import Image
+        return Image.open(io.BytesIO(data)).size[0]
+    except Exception:
+        return None
+
+
+def _get(f: PoliteFetcher, url: str, timeout: int = 90, max_bytes: int | None = None):
+    r = f.get(url, timeout=timeout, max_bytes=max_bytes)
+    if r.status != 200:
+        raise ConnectionError(f"http_{r.status}: {url}")
+    return r
+
+
+# --------------------------------------------------------------------------- Wikisource Page: namespace
+class WikisourcePairs:
+    name = "wikisource"
+
+    def __init__(self, lang: str = "en"):
+        self.base = f"https://{lang}.wikisource.org"
+
+    def index_pages(self, f: PoliteFetcher, work_url: str) -> list[str]:
+        """Work page -> its Index: page(s) -> every Page: link, in book order."""
+        html = _get(f, work_url).text
+        idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
+        if not idx:  # transcluded works link Page: directly; derive the Index from the first one
+            pg = _PAGE_LINK.findall(html)
+            if pg:
+                idx = ["/wiki/Index:" + pg[0].split("Page:", 1)[1].rsplit("/", 1)[0]]
+        pages = []
+        for i in idx[:3]:
+            ih = _get(f, urljoin(self.base, i)).text
+            pages += [p for p in dict.fromkeys(_PAGE_LINK.findall(ih)) if p not in pages]
+        return pages
+
+    def pair(self, f: PoliteFetcher, page_path: str, work_title: str) -> Pair | None:
+        url = urljoin(self.base, page_path)
+        html = _get(f, url).text
+        q = re.search(r"prp-pagequality-(\d)|\bquality(\d)\b", html)
+        quality = int(q.group(1) or q.group(2)) if q else None
+        if quality is not None and quality < WS_MIN_QUALITY:
+            return None
+        m = re.search(r'<div[^>]*class="[^"]*prp-page-image[^"]*"[^>]*>.*?<img[^>]+src="([^"]+)"', html, re.S)
+        if not m:
+            return None
+        img_url = urljoin("https:", m.group(1))
+        body = re.search(r'<div[^>]*class="[^"]*pagetext[^"]*"[^>]*>(.*?)<div[^>]*class="[^"]*printfooter',
+                         html, re.S) or re.search(r'<div class="mw-parser-output">(.*?)</div>\s*<div[^>]*'
+                                                  r'class="[^"]*printfooter', html, re.S)
+        if not body:
+            return None
+        from .sources import html_to_text
+        text = html_to_text(body.group(1))[0].strip()
+        if len(text) < 40:
+            return None
+        img = _get(f, img_url, timeout=120)
+        n = page_path.rsplit("/", 1)[-1]
+        stem = _slug(page_path.split("Page:", 1)[1].rsplit("/", 1)[0], 50)
+        return Pair(pair_id=f"ws_{stem}_{n.zfill(4)}", source=self.name, image_bytes=img.content,
+                    image_ext=img_url.rsplit(".", 1)[-1].lower()[:4], text=text, granularity="page",
+                    text_kind="human_proofread" if quality and quality >= 3 else "unknown_quality",
+                    image_license="public_domain",
+                    image_license_basis="scan of a work hosted on Wikisource (PD/free); confirm on the Commons file page",
+                    text_license="cc_by_sa", text_license_basis="Wikisource transcription, CC BY-SA 4.0",
+                    image_url=img_url, page_url=url, work_title=work_title,
+                    page_no=int(n) if n.isdigit() else None, quality=quality)
+
+
+# --------------------------------------------------------------------------- Wellcome IIIF + ALTO
+def parse_alto(xml: bytes) -> list[dict]:
+    root = ET.fromstring(xml)
+    out = []
+    for tl in root.iter():
+        if not tl.tag.endswith("TextLine"):
+            continue
+        words = [s.get("CONTENT", "") for s in tl if s.tag.endswith("String")]
+        if not any(words):
+            continue
+        try:
+            x, y = float(tl.get("HPOS")), float(tl.get("VPOS"))
+            bbox = [x, y, x + float(tl.get("WIDTH")), y + float(tl.get("HEIGHT"))]
+        except (TypeError, ValueError):
+            bbox = None
+        out.append({"text": " ".join(w for w in words if w), "bbox": bbox})
+    return out
+
+
+class WellcomePairs:
+    name = "wellcome"
+
+    def pairs(self, f: PoliteFetcher, manifest_url: str, title: str, license_: str, basis: str,
+              max_pages: int, sink: PairSink):
+        m = f.get_json(manifest_url, timeout=90)
+        if "publicdomain" not in str(m.get("license") or "") or license_ != "public_domain":
+            return
+        wid = manifest_url.rstrip("/").rsplit("/", 1)[-1]
+        canvases = (m.get("sequences") or [{}])[0].get("canvases", [])
+        done = 0
+        for i, cv in enumerate(canvases, 1):
+            if done >= max_pages:
+                return
+            pid = f"wc_{wid}_{i:04d}"
+            if sink.exists(self.name, pid):
+                continue
+            see = cv.get("seeAlso") or []
+            see = see if isinstance(see, list) else [see]
+            alto = next((s.get("@id") for s in see if isinstance(s, dict)
+                         and ("alto" in str(s.get("profile", "")).lower() or "xml" in str(s.get("format", "")))),
+                        None)
+            if not alto:
+                continue
+            lines = parse_alto(_get(f, alto).content)
+            if sum(len(l["text"]) for l in lines) < 40:
+                continue  # blank / plate page
+            res = (cv.get("images") or [{}])[0].get("resource", {})
+            svc = res.get("service", {})
+            svc = svc[0] if isinstance(svc, list) else svc
+            img_url = f"{svc['@id']}/full/!{MAX_SIDE},{MAX_SIDE}/0/default.jpg" if svc.get("@id") else res.get("@id")
+            img = _get(f, img_url, timeout=120)
+            # ALTO coordinates are full-resolution canvas px; the IIIF image is already downscaled
+            full_w = cv.get("width") or 0
+            got_w = _image_width(img.content)
+            if full_w and got_w and got_w != full_w:
+                k = got_w / full_w
+                lines = [{"text": l["text"], "bbox": [v * k for v in l["bbox"]] if l["bbox"] else None}
+                         for l in lines]
+            yield Pair(pair_id=pid, source=self.name, image_bytes=img.content, image_ext="jpg",
+                       text="\n".join(l["text"] for l in lines), granularity="line", text_kind="machine_ocr",
+                       image_license="public_domain", image_license_basis=basis,
+                       text_license="public_domain", text_license_basis="Wellcome machine OCR (ALTO) of a PD work",
+                       image_url=img_url, page_url=manifest_url, work_title=title, page_no=i, lines=lines,
+                       meta={"alto_url": alto, "canvas_width": full_w, "canvas_height": cv.get("height"),
+                             "bbox_coordinates": "saved image px"})
+            done += 1
+
+
+# --------------------------------------------------------------------------- Internet Archive jp2 + djvu.xml
+def parse_djvu_xml(xml: bytes) -> dict[str, list[dict]]:
+    """{page file stem (e.g. 'foo_0007'): [lines]} — keyed by the page's own file name."""
+    out = {}
+    root = ET.fromstring(xml)
+    for obj in root.iter("OBJECT"):
+        name = next((p.get("value") for p in obj.iter("PARAM") if p.get("name") == "PAGE"), None)
+        if not name:
+            continue
+        lines = []
+        for ln in obj.iter("LINE"):
+            words = [(w.text or "").strip() for w in ln.iter("WORD")]
+            boxes = [[int(v) for v in w.get("coords", "").split(",")[:4]] for w in ln.iter("WORD")
+                     if re.fullmatch(r"\d+,\d+,\d+,\d+(,\d+)?", w.get("coords", ""))]
+            # djvu word coords: left,bottom,right,top
+            bbox = ([min(b[0] for b in boxes), min(b[3] for b in boxes), max(b[2] for b in boxes),
+                     max(b[1] for b in boxes)] if boxes else None)
+            if any(words):
+                lines.append({"text": " ".join(w for w in words if w), "bbox": bbox})
+        out[name.rsplit(".", 1)[0]] = lines
+    return out
+
+
+class ArchivePairs:
+    name = "archive"
+
+    def pairs(self, f: PoliteFetcher, identifier: str, title: str, license_: str, basis: str,
+              max_pages: int, sink: PairSink):
+        if license_ != "public_domain":
+            return
+        md = f.get_json(f"https://archive.org/metadata/{identifier}", timeout=60)
+        files = [x["name"] for x in md.get("files", [])]
+        djvu = next((n for n in files if n.endswith("_djvu.xml")), None)
+        jp2 = next((n for n in files if n.endswith("_jp2.zip")), None)
+        if not djvu or not jp2:
+            return
+        dl = f"https://archive.org/download/{quote(identifier)}"
+        pages = parse_djvu_xml(_get(f, f"{dl}/{quote(djvu)}", timeout=300, max_bytes=200_000_000).content)
+        jstem = jp2[:-len(".zip")]
+        done = 0
+        for stem, lines in pages.items():
+            if done >= max_pages:
+                return
+            num = re.search(r"_(\d{4})$", stem)
+            if not num or sum(len(l["text"]) for l in lines) < 80:
+                continue
+            pid = f"ia_{_slug(identifier, 50)}_{num.group(1)}"
+            if sink.exists(self.name, pid):
+                continue
+            img_url = f"{dl}/{quote(jp2)}/{quote(jstem)}/{quote(stem)}.jp2"
+            try:
+                img = _get(f, img_url, timeout=180, max_bytes=40_000_000)
+            except (ConnectionError, ValueError):
+                continue
+            yield Pair(pair_id=pid, source=self.name, image_bytes=img.content, image_ext="jp2",
+                       text="\n".join(l["text"] for l in lines), granularity="line", text_kind="machine_ocr",
+                       image_license="public_domain", image_license_basis=basis,
+                       text_license="public_domain", text_license_basis="Internet Archive OCR of a PD work",
+                       image_url=img_url, page_url=f"https://archive.org/details/{identifier}", work_title=title,
+                       page_no=int(num.group(1)), lines=lines,
+                       meta={"djvu_xml": djvu, "page_file": stem, "bbox_coordinates": "saved image px"})
+            done += 1
+
+
+# --------------------------------------------------------------------------- driver
+def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: int, max_pages_per_item: int,
+                  extra_wikisource: list[str] | None = None, log=print) -> dict:
+    """Walk the harvest catalog (already rights-classified docs) and turn their scans into pairs."""
+    from .sink import read_jsonl
+    sink = PairSink(root)
+    cat = list(read_jsonl(root / "catalog.jsonl"))
+    stats = {"pairs": 0, "errors": 0}
+
+    def bump(src):
+        stats["pairs"] += 1
+        stats[f"source:{src}"] = stats.get(f"source:{src}", 0) + 1
+
+    def full():
+        return stats["pairs"] >= max_pairs
+
+    try:
+        if "wellcome" in sources:
+            wp = WellcomePairs()
+            for e in [e for e in cat if e.get("source") == "wellcome"]:
+                if full():
+                    break
+                try:
+                    for p in wp.pairs(f, e["url"], e.get("title", ""), e["license"], e.get("license_basis", ""),
+                                      min(max_pages_per_item, max_pairs - stats["pairs"]), sink):
+                        sink.save(p); bump(p.source)
+                except BudgetExceeded:
+                    raise
+                except Exception as ex:  # noqa: BLE001 — one bad item must not stop the run
+                    stats["errors"] += 1; log(f"wellcome {e['url']}: {ex}")
+        if "archive" in sources:
+            ap = ArchivePairs()
+            for e in [e for e in cat if e.get("source") == "archive"]:
+                if full():
+                    break
+                ident = e["url"].rstrip("/").rsplit("/", 1)[-1]
+                try:
+                    for p in ap.pairs(f, ident, e.get("title", ""), e["license"], e.get("license_basis", ""),
+                                      min(max_pages_per_item, max_pairs - stats["pairs"]), sink):
+                        sink.save(p); bump(p.source)
+                except BudgetExceeded:
+                    raise
+                except Exception as ex:  # noqa: BLE001
+                    stats["errors"] += 1; log(f"archive {ident}: {ex}")
+        if "wikisource" in sources:
+            ws = WikisourcePairs()
+            works = [e["url"] for e in cat if e.get("source") == "wikisource"] + list(extra_wikisource or [])
+            seen = set()
+            for w in dict.fromkeys(works):
+                if full():
+                    break
+                try:
+                    for pg in ws.index_pages(f, w):
+                        if pg in seen:
+                            continue
+                        seen.add(pg)
+                        if full() or sum(1 for s in seen if s.rsplit("/", 1)[0] == pg.rsplit("/", 1)[0]) > max_pages_per_item:
+                            break
+                        n = pg.rsplit("/", 1)[-1]
+                        stem = _slug(pg.split("Page:", 1)[1].rsplit("/", 1)[0], 50)
+                        if sink.exists("wikisource", f"ws_{stem}_{n.zfill(4)}"):
+                            continue
+                        try:
+                            p = ws.pair(f, pg, unquote(w.rsplit("/", 1)[-1]).replace("_", " "))
+                        except (ConnectionError, PermissionError, ValueError) as ex:
+                            stats["errors"] += 1; log(f"wikisource {pg}: {ex}"); continue
+                        if p:
+                            sink.save(p); bump(p.source)
+                except BudgetExceeded:
+                    raise
+                except Exception as ex:  # noqa: BLE001
+                    stats["errors"] += 1; log(f"wikisource {w}: {ex}")
+    except BudgetExceeded as ex:
+        stats["stopped"] = str(ex)
+    return stats

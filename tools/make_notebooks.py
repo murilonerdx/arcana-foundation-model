@@ -207,32 +207,67 @@ if EXPORT:
 ]
 
 
-N03 = [
-    md("""# ARCANA · 03 — Coletor web (harvester) em loop
-Coleta páginas de fontes livres (Wikipedia/Wikisource CC BY-SA, Internet Archive e Gutenberg domínio público,
-sacred-texts, esotericarchives) obedecendo robots.txt, com proveniência e licença por documento.
-**Não usa GPU** e **não treina**: só gera PDFs + texto + catálogo em `ASTARON_RAW/02_WEB_HARVEST/` e,
-quando há material suficiente, um dataset imutável `web_vN` + flag `READY_FOR_TRAINING.json`.
-No Colab o envio é por cópia para o Drive montado (`--upload drive_dir`), sem rclone."""),
+N04 = [
+    md("""# ARCANA · 04 — Coletor web (harvester) em loop, 100% no Colab (CPU)
+Coleta páginas obedecendo robots.txt, com proveniência e licença por documento, e pares
+(imagem da página, transcrição) para um futuro modelo de visão. **Sem GPU, não treina.**
+Grava direto no Drive em `ASTARON_RAW/02_WEB_HARVEST/` (`text/`, `catalog.jsonl`, `pdf/`, `export/`, `pairs/`).
+Só o `state.sqlite` fica no disco local do Colab (SQLite não gosta do FUSE do Drive) e é copiado
+de volta ao Drive a cada rodada — se a sessão cair, basta rodar de novo: retoma do último checkpoint."""),
     code(COMMON_SETUP),
-    code('''!pip -q install playwright beautifulsoup4 lxml pymupdf
+    code('''# código do coletor (branch do harvester até ser integrado ao main)
+import os, subprocess, sys
+H = "/content/arcana_harvest"
+BR = "claude/web-harvester-49ac73"
+if not os.path.exists(H):
+    subprocess.run(["git","clone","--depth","1","-b",BR,"{REPO}",H], check=True)
+else:
+    subprocess.run(["git","-C",H,"pull","--ff-only"], check=False)
+sys.path.insert(0, f"{H}/src")
+os.environ["PYTHONPATH"] = f"{H}/src:" + os.environ.get("PYTHONPATH", "")
+os.chdir(H)'''.replace("{REPO}", REPO)),
+    code('''!pip -q install playwright beautifulsoup4 lxml pymupdf pillow
 !playwright install --with-deps chromium > /dev/null
-import os
-HARV = "/content/harvest"            # trabalho local rápido; estado persistido no Drive abaixo
+import os, shutil, sqlite3
 DRIVE_HARV = "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
-os.makedirs(DRIVE_HARV, exist_ok=True)
-# retomar estado (checkpoint) se já existir no Drive
+HARV = "/content/harvest"                       # estado local; todo o resto é link para o Drive
+os.makedirs(DRIVE_HARV, exist_ok=True); os.makedirs(HARV, exist_ok=True)
+for d in ["pdf","text","export","pairs","withdrawn"]:
+    os.makedirs(f"{DRIVE_HARV}/{d}", exist_ok=True)
+for n in ["pdf","text","export","pairs","withdrawn","catalog.jsonl","rag_queue.jsonl","harvest_log.jsonl",
+          "pairs_catalog.jsonl","READY_FOR_TRAINING.json","pg_catalog.csv"]:
+    src, dst = f"{DRIVE_HARV}/{n}", f"{HARV}/{n}"
+    if not os.path.lexists(dst):
+        if not os.path.exists(src) and "." in n:
+            open(src, "a").close()
+        os.symlink(src, dst)
 if os.path.exists(f"{DRIVE_HARV}/state.sqlite") and not os.path.exists(f"{HARV}/state.sqlite"):
-    os.makedirs(HARV, exist_ok=True); import shutil; shutil.copy2(f"{DRIVE_HARV}/state.sqlite", f"{HARV}/state.sqlite")
+    shutil.copy2(f"{DRIVE_HARV}/state.sqlite", f"{HARV}/state.sqlite")   # retoma checkpoint
+
+def checkpoint():
+    c = sqlite3.connect(f"{HARV}/state.sqlite")
+    c.execute("UPDATE docs SET uploaded=1")   # files are written straight into the mounted Drive
+    c.commit(); c.execute("PRAGMA wal_checkpoint(TRUNCATE)"); c.close()
+    shutil.copy2(f"{HARV}/state.sqlite", f"{DRIVE_HARV}/state.sqlite.tmp")
+    os.replace(f"{DRIVE_HARV}/state.sqlite.tmp", f"{DRIVE_HARV}/state.sqlite")
+    print("checkpoint ok")
+
+if os.path.exists(f"{HARV}/.lock"): os.remove(f"{HARV}/.lock")   # sessão nova = trava antiga é órfã
 os.environ["ARCANA_HARVEST_DIR"] = HARV
 os.environ["ARCANA_CORPUS_CATALOG"] = f"{ROOT}/02_INVENTORY/catalog.jsonl"
-os.environ["ARCANA_DATASETS_DIR"] = f"{ROOT}/07_DATASETS"'''),
-    code('''!python -m arcana.harvest run --dir $ARCANA_HARVEST_DIR --topics 3 --max-pages 20 --upload drive_dir --drive-dir "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
-import shutil; shutil.copy2(f"{HARV}/state.sqlite", f"{DRIVE_HARV}/state.sqlite")  # checkpoint
-!python -m arcana.harvest status --dir $ARCANA_HARVEST_DIR'''),
-    md("Loop (deixe rodando; interrompa com ■ — o estado fica salvo a cada página)."),
-    code('''!python -m arcana.harvest loop --dir $ARCANA_HARVEST_DIR --interval 1800 --topics 3 --max-pages 20 --iterations 6 --upload drive_dir --drive-dir "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
-import shutil; shutil.copy2(f"{HARV}/state.sqlite", f"{DRIVE_HARV}/state.sqlite")'''),
+os.environ["ARCANA_DATASETS_DIR"] = f"{ROOT}/07_DATASETS"
+!python -m arcana.harvest status --dir /content/harvest'''),
+    md("Pares imagem ↔ transcrição (Wikisource revisado, Wellcome ALTO, Internet Archive djvu). Não treina."),
+    code('''!python -m arcana.harvest pairs --dir /content/harvest --max-pairs 300 --max-pages-per-item 60 --max-seconds 5400 --upload none
+!wc -l /content/harvest/pairs_catalog.jsonl'''),
+    md("Loop de coleta de documentos (deixe rodando; ■ interrompe — o checkpoint vai ao Drive a cada rodada)."),
+    code('''import subprocess, time
+for i in range(12):
+    r = subprocess.run(["python","-m","arcana.harvest","run","--dir",HARV,"--topics","3","--max-pages","20",
+                        "--max-seconds","2400","--upload","none"], capture_output=True, text=True)
+    print(r.stdout[-1500:], r.stderr[-800:])
+    checkpoint()
+    time.sleep(600)'''),
 ]
 
 
@@ -240,8 +275,8 @@ def main():
     out = Path(__file__).resolve().parents[1] / "notebooks"
     out.mkdir(exist_ok=True)
     for name, cells in [("00_diagnostico_colab.ipynb", N00), ("01_inventario_ocr_rag.ipynb", N01),
-                        ("02_treino_arcana_8b_qlora.ipynb", N02), ("03_web_harvester.ipynb", N03)]:
-        (out / name).write_text(json.dumps(nb(cells, gpu=name != "03_web_harvester.ipynb"), ensure_ascii=False,
+                        ("02_treino_arcana_8b_qlora.ipynb", N02), ("04_web_harvester.ipynb", N04)]:
+        (out / name).write_text(json.dumps(nb(cells, gpu=name != "04_web_harvester.ipynb"), ensure_ascii=False,
                                            indent=1), encoding="utf-8")
         print("wrote", out / name)
 

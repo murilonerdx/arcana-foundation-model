@@ -191,3 +191,31 @@ def test_crawl_scope():
     assert not ea.in_scope("https://www.esotericarchives.com/private/x.htm")
     dm = CrawlAdapter(PRIORITY_CRAWLS[2])
     assert dm.in_scope("https://daemons.com.br/anjos/Achaiah/") and not dm.in_scope("https://daemons.com.br/cursos/x/")
+
+
+def test_pairs_parsers_keep_lines_and_page_names():
+    from arcana.harvest.pairs import parse_alto, parse_djvu_xml
+    alto = b"""<alto xmlns="http://www.loc.gov/standards/alto/ns-v3#"><Layout><Page><PrintSpace>
+      <TextLine HPOS="10" VPOS="20" WIDTH="300" HEIGHT="30"><String CONTENT="Monas"/><String CONTENT="Hieroglyphica"/></TextLine>
+      <TextLine HPOS="10" VPOS="60" WIDTH="200" HEIGHT="30"><String CONTENT=""/></TextLine>
+    </PrintSpace></Page></Layout></alto>"""
+    lines = parse_alto(alto)
+    assert lines == [{"text": "Monas Hieroglyphica", "bbox": [10.0, 20.0, 310.0, 50.0]}]
+    djvu = b"""<DjVuXML><BODY>
+      <OBJECT><PARAM name="PAGE" value="book_0007.djvu"/><LINE>
+        <WORD coords="5,40,25,10">Of</WORD><WORD coords="30,42,90,8">Magick</WORD></LINE></OBJECT>
+    </BODY></DjVuXML>"""
+    pages = parse_djvu_xml(djvu)
+    assert pages["book_0007"] == [{"text": "Of Magick", "bbox": [5, 8, 90, 42]}]
+
+
+def test_pair_sink_writes_triplet_and_catalog(tmp_path):
+    from arcana.harvest.pairs import Pair, PairSink
+    s = PairSink(tmp_path)
+    p = Pair(pair_id="ws_x_0001", source="wikisource", image_bytes=b"not-an-image", image_ext="png",
+             text="page text", granularity="page", text_kind="human_proofread", image_license="public_domain",
+             image_license_basis="t", text_license="cc_by_sa", text_license_basis="t", image_url="u", page_url="u")
+    s.save(p)
+    assert s.exists("wikisource", "ws_x_0001")
+    assert (tmp_path / "pairs" / "wikisource" / "ws_x_0001.png").exists()
+    assert (tmp_path / "pairs_catalog.jsonl").read_text(encoding="utf-8").count("\n") == 1

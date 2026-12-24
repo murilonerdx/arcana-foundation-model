@@ -92,3 +92,28 @@ so they are not used (see D-011). Gutenberg's `/ebooks/search` is Disallowed →
 - Archive OCR text quality varies; low-quality items are rejected by `quality_score`, not repaired.
 - RAG update rebuilds the (small) web index; it is not merged with the corpus index yet.
 - No Portuguese Wikipedia adapter enabled by default (`WikimediaAdapter("wikipedia", "pt")` exists).
+
+
+## Where it runs
+
+Only on Colab, CPU runtime: `notebooks/04_web_harvester.ipynb`. It writes straight into the mounted Drive
+(`ASTARON_RAW/02_WEB_HARVEST/`). Only `state.sqlite` is local, and it is copied back after every round.
+Nothing runs on the user's PC.
+
+## Image ↔ transcription pairs (`pairs`)
+
+`python -m arcana.harvest pairs --max-pairs N` turns scans that were already rights-classified into
+`pairs/<source>/<id>.{jpg,txt,json}` plus `pairs_catalog.jsonl`. These are for a future manuscript-reading
+vision model; this command does not train anything. Each JSON records the image license and the text
+license separately, the granularity, the source URL and, for OCR sources, the lines with bounding boxes in
+saved-image pixels.
+
+| source | image | text | granularity |
+|---|---|---|---|
+| Wikisource `Page:` (quality ≥ 3) | Commons scan of a PD/free work | human-proofread, CC BY-SA | page |
+| Wellcome IIIF (Public Domain Mark) | IIIF image ≤ 2000 px | ALTO machine OCR | line |
+| Internet Archive (published ≤ cutoff) | `_jp2.zip` page member | `_djvu.xml` machine OCR, matched by page file name | line |
+
+Not covered yet:
+- e-codices, Digital Bodleian and Folger: images only, no aligned transcriptions.
+- Dee's own manuscripts (BL Sloane 3188/3189/3191, Cotton App. XLVI): the BL offers no open IIIF.

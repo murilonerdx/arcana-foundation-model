@@ -96,6 +96,12 @@ def main(argv=None) -> int:
     common(wd)
     wd.add_argument("doc_ids", help="comma list")
     wd.add_argument("--reason", required=True)
+    pr = sub.add_parser("pairs", help="(page image, transcription) pairs for a future vision model; no training")
+    common(pr)
+    pr.add_argument("--pair-sources", dest="pair_sources", default="wikisource,wellcome,archive")
+    pr.add_argument("--max-pairs", dest="max_pairs", type=int, default=200)
+    pr.add_argument("--max-pages-per-item", dest="max_pages_per_item", type=int, default=60)
+    pr.add_argument("--work", action="append", default=[], help="extra Wikisource work URL (repeatable)")
     rg = sub.add_parser("rag")
     rg.add_argument("--dir")
     rg.add_argument("--out", default=None)
@@ -149,6 +155,13 @@ def main(argv=None) -> int:
         print(json.dumps({"relicensed": ids, "license": a.license}, indent=1))
     elif a.cmd == "upload":
         print(json.dumps(orch.sink.upload_pending(), ensure_ascii=False, indent=1))
+    elif a.cmd == "pairs":
+        from .pairs import harvest_pairs
+        from .config import DEE_WIKISOURCE_WORKS
+        res = harvest_pairs(orch.paths.root, orch.fetcher, a.pair_sources.split(","), a.max_pairs,
+                            a.max_pages_per_item, extra_wikisource=DEE_WIKISOURCE_WORKS + a.work,
+                            log=lambda m: print(m, file=sys.stderr))
+        print(json.dumps(res, ensure_ascii=False, indent=1))
     elif a.cmd == "dataset":
         print(json.dumps(orch.sink.maybe_cut_dataset(force=a.force), ensure_ascii=False, indent=1))
     return 0

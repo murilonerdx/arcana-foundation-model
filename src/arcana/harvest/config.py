@@ -168,3 +168,14 @@ class Paths:
         for p in (self.root, self.pdf, self.text):
             p.mkdir(parents=True, exist_ok=True)
         return self
+
+
+# Extra Wikisource works/author pages walked by `pairs` (their Index:/Page: scans give proofread page pairs).
+# Titles that do not exist simply log a 404. Dee's own MSS (Sloane 3188/3189/3191, Cotton App. XLVI) are
+# British Library items with no open IIIF/transcription pairs today, so they are not listed here.
+DEE_WIKISOURCE_WORKS = [
+    "https://en.wikisource.org/wiki/Author:John_Dee",
+    "https://en.wikisource.org/wiki/Author:Heinrich_Cornelius_Agrippa_von_Nettesheim",
+    "https://en.wikisource.org/wiki/Three_Books_of_Occult_Philosophy",
+    "https://en.wikisource.org/wiki/The_Book_of_the_Sacred_Magic_of_Abramelin_the_Mage",
+]
