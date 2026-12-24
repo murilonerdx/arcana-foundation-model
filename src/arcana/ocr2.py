@@ -319,6 +319,10 @@ def cmd_bakeoff(a) -> int:
     return 0
 
 
+GAP = re.compile(r"\(\s*\)|\[\s*\]|[\u201c\"]\s*[\u201d\"]")  # empty brackets/quotes: glyphs the OCR dropped
+SCRIPT_TOPIC = re.compile(r"cabal|kabbal|qabal|zohar|sefer|sepher|hebr|tetragram|enoch|enoqu|goetia|salom|solomon|"
+                          r"grim|clav|agrippa|abramelin|sigil|talism|pentacul|alquim|alchem|picatrix|gematr|tarot|tar[oô]",
+                          re.I)
 MAX_SIDE_PX = 2600  # VLM input does not need more; giant plates/maps at 150 dpi exceeded PIL's 179 MP limit
 
 
@@ -356,9 +360,13 @@ def cmd_reocr(a) -> int:
         pages = [json.loads(l) for l in df.open(encoding="utf-8")]
         if not pages or not pages[0]["rel_path"].lower().endswith(".pdf"):
             continue
-        if a.retry_vlm:  # hybrid pass 2: redo only pages the fast VLM got wrong (per the post-OCR audit)
-            sel = [p for p in pages if p["method"] == f"vlm:{a.retry_vlm}"
-                   and audit[p["doc_id"]].get(p["page"]) in ("garbage", "suspect", "empty")]
+        if a.retry_vlm:  # hybrid pass 2: redo the pages the fast VLM got wrong
+            fast = [p for p in pages if p["method"] == f"vlm:{a.retry_vlm}"]
+            # PaddleOCR-VL drops non-Latin script (0 Hebrew chars in 21.8k pages; leaves "( )" where letters were):
+            # redo every fast page of a document that shows such gaps or whose subject needs Hebrew/Greek/sigils
+            script_doc = bool(SCRIPT_TOPIC.search(pages[0]["rel_path"])) or any(GAP.search(p["text"]) for p in fast)
+            sel = [p for p in fast if script_doc
+                   or audit[p["doc_id"]].get(p["page"]) in ("garbage", "suspect", "empty")]
             if sel:
                 targets.append((df, pages, {p["page"] for p in sel}))
             continue
