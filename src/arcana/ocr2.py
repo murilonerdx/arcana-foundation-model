@@ -173,9 +173,18 @@ class VLM:
         convs = [[{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(b).decode()}},
             {"type": "text", "text": prompt}]}] for b in pngs]
-        outs = self.llm.chat(convs, self.sp, use_tqdm=False)
-        self.last_raw = [o.outputs[0].text for o in outs]  # kept for audit: what the model really emitted
-        return [clean_markup(r) for r in self.last_raw]
+        try:
+            outs = [o.outputs[0].text for o in self.llm.chat(convs, self.sp, use_tqdm=False)]
+        except Exception as ex:  # noqa: BLE001 — one unreadable image must not stop a 20k-page run
+            print(f"batch failed ({type(ex).__name__}: {str(ex)[:120]}); retrying one by one", flush=True)
+            outs = []
+            for c in convs:
+                try:
+                    outs.append(self.llm.chat([c], self.sp, use_tqdm=False)[0].outputs[0].text)
+                except Exception:  # noqa: BLE001
+                    outs.append(None)
+        self.last_raw = outs  # kept for audit: what the model really emitted (None = image failed)
+        return [None if r is None else clean_markup(r) for r in outs]
 
 
 def agreement(a: str, b: str) -> float:
@@ -200,7 +209,7 @@ def cmd_transcribe(a) -> int:
     vlm = VLM(a.model)
     load_s = time.time() - t0
     t1 = time.time()
-    texts = vlm.transcribe([Path(p["png"]).read_bytes() for p in pages])
+    texts = [t or "" for t in vlm.transcribe([Path(p["png"]).read_bytes() for p in pages])]
     dt = time.time() - t1
     Path(a.out).write_text(json.dumps({"model": a.model, "id": vlm.m["id"], "load_s": round(load_s, 1),
                                        "s_per_page": round(dt / max(len(pages), 1), 3),
@@ -246,7 +255,7 @@ def cmd_bakeoff(a) -> int:
             png = out / "pages" / f"{key}.png"
             if not png.exists():
                 with fitz.open(raw / p["rel_path"]) as doc:
-                    png.write_bytes(doc[p["page"] - 1].get_pixmap(dpi=a.dpi).tobytes("png"))
+                    png.write_bytes(pixmap_png(doc[p["page"] - 1], a.dpi))
             sel.append({"key": key, "kind": kind, "png": str(png), "rel_path": p["rel_path"], "page": p["page"],
                         "reference": p["text"] if kind == "ref" else None, "rapidocr": p["text"] if kind == "scan" else None})
     (out / "pages.json").write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -310,6 +319,16 @@ def cmd_bakeoff(a) -> int:
     return 0
 
 
+MAX_SIDE_PX = 2600  # VLM input does not need more; giant plates/maps at 150 dpi exceeded PIL's 179 MP limit
+
+
+def pixmap_png(page, dpi: int) -> bytes:
+    """Rasterize one PyMuPDF page at `dpi`, scaled down so the longer side is at most MAX_SIDE_PX."""
+    import fitz
+    zoom = min(dpi / 72, MAX_SIDE_PX / max(page.rect.width, page.rect.height, 1))
+    return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+
+
 def _render_chunk(job):
     """Rasterize some pages of one PDF (top-level so a process pool can pickle it)."""
     import fitz
@@ -318,7 +337,7 @@ def _render_chunk(job):
     with fitz.open(path) as doc:
         for pg in pgs:
             if pg - 1 < len(doc):
-                out[pg] = doc[pg - 1].get_pixmap(dpi=dpi).tobytes("png")
+                out[pg] = pixmap_png(doc[pg - 1], dpi)
     return out
 
 
@@ -399,6 +418,10 @@ def cmd_reocr(a) -> int:
         shutil.copy(df, vdir / f"{df.stem}.v{n_ver}.jsonl")  # never discard the previous version
         out = []
         for p in pages:
+            if p["page"] in new and new[p["page"]] is None:
+                out.append(p)  # VLM could not read this image: keep the previous text
+                stats["vlm_failed"] += 1
+                continue
             if p["page"] in new:
                 t = new[p["page"]]
                 agr = agreement(p["text"], t)
@@ -442,8 +465,11 @@ def cmd_reocr(a) -> int:
             pngs = []
             for e in part:
                 with fitz.open(raw / e["rel_path"]) as d:  # normalizes jpg/png/tif to PNG, downscaled via dpi
-                    pngs.append(d[0].get_pixmap(dpi=min(a.dpi, 150)).tobytes("png"))
+                    pngs.append(pixmap_png(d[0], min(a.dpi, 150)))
             for e, t in zip(part, vlm.transcribe(pngs)):
+                if t is None:
+                    stats["vlm_failed"] += 1
+                    continue
                 did = e["sha256"][:16]
                 rec = {"doc_id": did, "sha256": e["sha256"], "rel_path": e["rel_path"], "page": 1,
                        "method": f"vlm:{vlm.m['key']}", "text": t, "chars": len(t), "quality": quality_score(t),
