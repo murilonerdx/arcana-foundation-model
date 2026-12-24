@@ -179,3 +179,16 @@ DEE_WIKISOURCE_WORKS = [
     "https://en.wikisource.org/wiki/Three_Books_of_Occult_Philosophy",
     "https://en.wikisource.org/wiki/The_Book_of_the_Sacred_Magic_of_Abramelin_the_Mage",
 ]
+
+# On-topic Wikisource works for page pairs, per language (searched by title; Index:/work pages whose title
+# contains the first words of the term). de.wikisource early prints are mostly Fraktur.
+WIKISOURCE_TARGETS = {
+    "de": ["Paracelsus", "Alchemie", "Alchymie", "Faust", "Rosenkreuz", "Chymische Hochzeit", "Fama Fraternitatis",
+           "Agrippa", "Trithemius", "Theophrastus"],
+    "la": ["Agrippa", "De occulta philosophia", "Trithemius", "Steganographia", "Monas hieroglyphica",
+           "Paracelsus", "Clavicula Salomonis"],
+    "en": ["Three Books of Occult Philosophy", "Key of Solomon", "Goetia", "True and Faithful Relation",
+           "Abramelin", "John Dee"],
+}
+# Works kept only as a small sample (off-topic but already collected)
+WIKISOURCE_CAPS = {"Dictionary_of_National_Biography": 20}

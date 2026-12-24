@@ -32,8 +32,9 @@ try:  # archive jp2 page scans reach ~95 MP; these are trusted library scans, no
 except ImportError:
     pass
 WS_MIN_QUALITY = 3  # ProofreadPage: 3 = proofread, 4 = validated
-_PAGE_LINK = re.compile(r'href="(/wiki/Page:[^"#?]+)"')
-_INDEX_LINK = re.compile(r'href="(/wiki/Index:[^"#?]+)"')
+# Page/Index namespaces are localized (de: Seite, la: Pagina/Liber); links in the HTML use the local name
+_PAGE_LINK = re.compile(r'href="(/wiki/(?:Page|Seite|Pagina|P%C3%A1gina):[^"#?]+/\d+)"')
+_INDEX_LINK = re.compile(r'href="(/wiki/(?:Index|Liber|Indice):[^"#?]+)"')
 
 
 def _slug(s: str, n: int = 60) -> str:
@@ -60,6 +61,23 @@ class Pair:
     lines: list = field(default_factory=list)   # [{"text":..., "bbox":[x0,y0,x1,y1]}] in original px
     quality: int | None = None
     meta: dict = field(default_factory=dict)
+    year: int | None = None
+    script: str = "print"       # "handwritten" | "print" | "print_fraktur"
+    language: str | None = None
+
+
+def era_of(year: int | None) -> str:
+    if not year:
+        return "unknown"
+    return "medieval" if year < 1500 else "1500-1700" if year <= 1700 else "later"
+
+
+def year_from(*texts) -> int | None:
+    for t in texts:
+        m = re.search(r"\b(1[0-9]{3})\b", str(t or ""))
+        if m and 1000 <= int(m.group(1)) <= 2030:
+            return int(m.group(1))
+    return None
 
 
 class PairSink:
@@ -87,6 +105,7 @@ class PairSink:
             "text_license": p.text_license, "text_license_basis": p.text_license_basis,
             "image_url": p.image_url, "source_url": p.page_url, "work_title": p.work_title,
             "page_no": p.page_no, "chars": len(p.text), "lines": lines,
+            "year": p.year, "era": era_of(p.year), "script": p.script, "language": p.language,
             "retrieved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": False,
             "meta": p.meta,
         }
@@ -116,6 +135,31 @@ def _normalize_image(data: bytes, ext: str) -> tuple[bytes, str, list, float]:
         return buf.getvalue(), "jpg", list(im.size), scale
     except Exception:  # unreadable here (e.g. jp2 without openjpeg): keep original bytes, no rescale
         return data, ext, [], 1.0
+
+
+def cap_work_pairs(root: Path, source: str, token: str, keep: int) -> int:
+    """Keep at most `keep` pairs of one work (pair_id contains token); move the rest to withdrawn/pairs/."""
+    d = root / "pairs" / source
+    js = sorted(d.glob(f"*{token}*.json"))
+    extra = js[keep:]
+    if not extra:
+        return 0
+    wd = root / "withdrawn" / "pairs" / source
+    wd.mkdir(parents=True, exist_ok=True)
+    gone = set()
+    for j in extra:
+        pid = j.stem
+        for f in d.glob(f"{pid}.*"):
+            f.replace(wd / f.name)
+        gone.add(pid)
+    cat = root / "pairs_catalog.jsonl"
+    if cat.exists():
+        from .sink import read_jsonl
+        rows = [r for r in read_jsonl(cat) if r.get("pair_id") not in gone]
+        tmp = cat.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        tmp.replace(cat)
+    return len(gone)
 
 
 def clean_ws_text(text: str) -> str:
@@ -156,28 +200,65 @@ def _get(f: PoliteFetcher, url: str, timeout: int = 90, max_bytes: int | None = 
 
 
 # --------------------------------------------------------------------------- Wikisource Page: namespace
+_YEAR_FIELD = re.compile(r'id="ws-year"[^>]*>(.*?)</', re.S)
+
+
+def _fold(s: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", unquote(s).replace("_", " ").lower())
+                   if not unicodedata.combining(c))
+
+
 class WikisourcePairs:
+    """Proofread Page: pairs. Works are found per language from WIKISOURCE_TARGETS (on-topic, early-modern first)."""
     name = "wikisource"
+    API = "https://api.wikimedia.org/core/v1/wikisource/{lang}/search/{kind}"
 
-    def __init__(self, lang: str = "en"):
-        self.base = f"https://{lang}.wikisource.org"
+    def discover(self, f: PoliteFetcher, lang: str, term: str, n: int = 8) -> list[str]:
+        """Index:/work page URLs on <lang>.wikisource whose title contains every word of `term`."""
+        words = [w for w in _fold(term).split() if len(w) > 2]
+        urls = []
+        for kind, q in (("title", f"Index:{term}"), ("page", term)):
+            try:
+                data = f.get_json(self.API.format(lang=lang, kind=kind), params={"q": q, "limit": n})
+            except (ConnectionError, PermissionError, ValueError):
+                continue
+            for pg in data.get("pages", []):
+                key = pg.get("key") or pg.get("title", "").replace(" ", "_")
+                if key and all(w in _fold(key) for w in words[:2]):
+                    urls.append(f"https://{lang}.wikisource.org/wiki/{quote(key, safe=':/()_,')}")
+        return list(dict.fromkeys(urls))
 
-    def index_pages(self, f: PoliteFetcher, work_url: str) -> list[str]:
-        """Work page -> its Index: page(s) -> every Page: link, in book order."""
-        html = _get(f, work_url).text
-        idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
-        if not idx:  # transcluded works link Page: directly; derive the Index from the first one
-            pg = _PAGE_LINK.findall(html)
-            if pg:
-                idx = ["/wiki/Index:" + pg[0].split("Page:", 1)[1].rsplit("/", 1)[0]]
-        pages = []
+    def index_pages(self, f: PoliteFetcher, work_url: str) -> tuple[list[str], int | None]:
+        """Work or Index page -> (every Page: URL in book order, publication year from the Index if stated)."""
+        base = work_url.split("/wiki/", 1)[0]
+        if "/wiki/Index:" in work_url:
+            idx = [work_url.split(base, 1)[1]]
+        else:
+            html = _get(f, work_url).text
+            idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
+            if not idx:  # transcluded works link Page: directly; derive the Index from the first one
+                pg = _PAGE_LINK.findall(html)
+                if pg:
+                    idx = ["/wiki/Index:" + pg[0].split(":", 1)[1].rsplit("/", 1)[0]]
+        pages, year = [], None
         for i in idx[:3]:
-            ih = _get(f, urljoin(self.base, i)).text
-            pages += [p for p in dict.fromkeys(_PAGE_LINK.findall(ih)) if p not in pages]
-        return pages
+            ih = _get(f, urljoin(base, i)).text
+            ym = _YEAR_FIELD.search(ih)
+            year = year or year_from(re.sub(r"<[^>]+>", " ", ym.group(1)) if ym else None)
+            pages += [urljoin(base, p) for p in dict.fromkeys(_PAGE_LINK.findall(ih)) if urljoin(base, p) not in pages]
+        return pages, year
 
-    def pair(self, f: PoliteFetcher, page_path: str, work_title: str) -> Pair | None:
-        url = urljoin(self.base, page_path)
+    @staticmethod
+    def pair_id(page_url: str) -> str:
+        lang = page_url.split("//", 1)[1].split(".", 1)[0]
+        path = page_url.split("/wiki/", 1)[1]
+        n = path.rsplit("/", 1)[-1]
+        stem = _slug(path.split(":", 1)[-1].rsplit("/", 1)[0], 50)
+        return f"ws{'' if lang == 'en' else lang}_{stem}_{n.zfill(4)}"
+
+    def pair(self, f: PoliteFetcher, url: str, work_title: str, year: int | None = None) -> Pair | None:
+        lang = url.split("//", 1)[1].split(".", 1)[0]
         html = _get(f, url).text
         q = re.search(r"prp-pagequality-(\d)|\bquality(\d)\b", html)
         quality = int(q.group(1) or q.group(2)) if q else None
@@ -197,16 +278,18 @@ class WikisourcePairs:
         if len(text) < 40:
             return None
         img = _get(f, img_url, timeout=120)
-        n = page_path.rsplit("/", 1)[-1]
-        stem = _slug(page_path.split("Page:", 1)[1].rsplit("/", 1)[0], 50)
-        return Pair(pair_id=f"ws_{stem}_{n.zfill(4)}", source=self.name, image_bytes=img.content,
+        n = url.rsplit("/", 1)[-1]
+        # de.wikisource prints before ~1850 are overwhelmingly Fraktur; flagged as a likelihood, not verified
+        script = "print_fraktur" if lang == "de" and (year or 9999) < 1850 else "print"
+        return Pair(pair_id=self.pair_id(url), source=self.name, image_bytes=img.content,
                     image_ext=img_url.rsplit(".", 1)[-1].lower()[:4], text=text, granularity="page",
                     text_kind="human_proofread" if quality and quality >= 3 else "unknown_quality",
                     image_license="public_domain",
                     image_license_basis="scan of a work hosted on Wikisource (PD/free); confirm on the Commons file page",
-                    text_license="cc_by_sa", text_license_basis="Wikisource transcription, CC BY-SA 4.0",
+                    text_license="cc_by_sa", text_license_basis=f"{lang}.wikisource transcription, CC BY-SA 4.0",
                     image_url=img_url, page_url=url, work_title=work_title,
-                    page_no=int(n) if n.isdigit() else None, quality=quality)
+                    page_no=int(n) if n.isdigit() else None, quality=quality, year=year, script=script,
+                    language=lang, meta={"script_basis": "lang+year heuristic" if script == "print_fraktur" else None})
 
 
 # --------------------------------------------------------------------------- Wellcome IIIF + ALTO
@@ -348,6 +431,18 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
     from .sink import read_jsonl
     sink = PairSink(root)
     cat = list(read_jsonl(root / "catalog.jsonl"))
+
+    def item_year(e):
+        return year_from(e.get("year"), (e.get("meta") or {}).get("production"), e.get("license_basis"))
+
+    def enrich(p, e):  # catalog-level dating; scans of manuscripts are flagged by title
+        p.year = item_year(e)
+        p.language = e.get("language")
+        p.script = "handwritten" if re.search(r"\b(MS|MSS|manuscript|manuscrit)\b", e.get("title", ""), re.I) else "print"
+        return p
+
+    def by_age(entries):  # pre-1700 first, undated last
+        return sorted(entries, key=lambda e: item_year(e) or 9999)
     stats = {"pairs": 0, "errors": 0}
 
     def bump(src):
@@ -362,59 +457,75 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
     try:
         def run_wellcome():
             wp = WellcomePairs()
-            for e in [e for e in cat if e.get("source") == "wellcome"]:
+            for e in by_age(e for e in cat if e.get("source") == "wellcome"):
                 if full():
                     break
                 try:
                     for p in wp.pairs(f, e["url"], e.get("title", ""), e["license"], e.get("license_basis", ""),
                                       max(0, min(max_pages_per_item, share["until"] - stats["pairs"])), sink):
-                        sink.save(p); bump(p.source)
+                        sink.save(enrich(p, e)); bump(p.source)
                 except BudgetExceeded:
                     raise
                 except Exception as ex:  # noqa: BLE001 — one bad item must not stop the run
                     stats["errors"] += 1; log(f"wellcome {e['url']}: {ex}")
         def run_archive():
             ap = ArchivePairs()
-            for e in [e for e in cat if e.get("source") == "archive"]:
+            for e in by_age(e for e in cat if e.get("source") == "archive"):
                 if full():
                     break
                 ident = e["url"].rstrip("/").rsplit("/", 1)[-1]
                 try:
                     for p in ap.pairs(f, ident, e.get("title", ""), e["license"], e.get("license_basis", ""),
                                       max(0, min(max_pages_per_item, share["until"] - stats["pairs"])), sink):
-                        sink.save(p); bump(p.source)
+                        sink.save(enrich(p, e)); bump(p.source)
                 except BudgetExceeded:
                     raise
                 except Exception as ex:  # noqa: BLE001
                     stats["errors"] += 1; log(f"archive {ident}: {ex}")
         def run_wikisource():
+            from .config import WIKISOURCE_CAPS, WIKISOURCE_TARGETS
             ws = WikisourcePairs()
-            works = [e["url"] for e in cat if e.get("source") == "wikisource"] + list(extra_wikisource or [])
-            seen = set()
-            for w in dict.fromkeys(works):
+            for token, keep in WIKISOURCE_CAPS.items():
+                moved = cap_work_pairs(root, "wikisource", token, keep)
+                if moved:
+                    log(f"wikisource cap {token}: kept {keep}, moved {moved} to withdrawn/pairs/")
+            works = []  # (url, title hint): targeted on-topic works first, then the catalog's own pages
+            for lang, terms in WIKISOURCE_TARGETS.items():
+                for term in terms:
+                    works += [(u, term) for u in ws.discover(f, lang, term)]
+            works += [(u, "") for u in extra_wikisource or []]
+            works += [(e["url"], e.get("title", "")) for e in cat if e.get("source") == "wikisource"]
+            seen_idx = set()
+            for w, hint in dict.fromkeys(works):
                 if full():
                     break
+                if any(t in w for t in WIKISOURCE_CAPS):
+                    continue
                 try:
-                    for pg in ws.index_pages(f, w):
-                        if pg in seen:
-                            continue
-                        seen.add(pg)
-                        if full() or sum(1 for s in seen if s.rsplit("/", 1)[0] == pg.rsplit("/", 1)[0]) > max_pages_per_item:
-                            break
-                        n = pg.rsplit("/", 1)[-1]
-                        stem = _slug(pg.split("Page:", 1)[1].rsplit("/", 1)[0], 50)
-                        if sink.exists("wikisource", f"ws_{stem}_{n.zfill(4)}"):
-                            continue
-                        try:
-                            p = ws.pair(f, pg, unquote(w.rsplit("/", 1)[-1]).replace("_", " "))
-                        except (ConnectionError, PermissionError, ValueError) as ex:
-                            stats["errors"] += 1; log(f"wikisource {pg}: {ex}"); continue
-                        if p:
-                            sink.save(p); bump(p.source)
+                    pages, year = ws.index_pages(f, w)
                 except BudgetExceeded:
                     raise
                 except Exception as ex:  # noqa: BLE001
-                    stats["errors"] += 1; log(f"wikisource {w}: {ex}")
+                    stats["errors"] += 1; log(f"wikisource {w}: {ex}"); continue
+                key = pages[0].rsplit("/", 1)[0] if pages else w
+                if key in seen_idx:
+                    continue
+                seen_idx.add(key)
+                title = hint or unquote(w.rsplit("/", 1)[-1]).replace("_", " ")
+                done = 0
+                for pg in pages:
+                    if full() or done >= max_pages_per_item:
+                        break
+                    if any(t in pg for t in WIKISOURCE_CAPS) or sink.exists("wikisource", ws.pair_id(pg)):
+                        continue
+                    try:
+                        p = ws.pair(f, pg, title, year)
+                    except BudgetExceeded:
+                        raise
+                    except (ConnectionError, PermissionError, ValueError) as ex:
+                        stats["errors"] += 1; log(f"wikisource {pg}: {ex}"); continue
+                    if p:
+                        sink.save(p); bump(p.source); done += 1
         runners = {"wikisource": run_wikisource, "archive": run_archive, "wellcome": run_wellcome}
         order = [x for x in sources if x in runners]
         for i, src in enumerate(order):

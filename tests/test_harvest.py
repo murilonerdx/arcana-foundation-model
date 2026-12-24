@@ -224,3 +224,14 @@ def test_pair_sink_writes_triplet_and_catalog(tmp_path):
 def test_clean_ws_text_drops_parser_report():
     from arcana.harvest.pairs import clean_ws_text
     assert clean_ws_text("DAMON, WILLIAM\n\nW. B. S.\nNewPP limit report Parsed by mw-web") == "DAMON, WILLIAM\n\nW. B. S."
+
+
+def test_htr_facets_and_era():
+    from arcana.harvest.htr import _row_facets
+    from arcana.harvest.pairs import era_of, WikisourcePairs
+    assert _row_facets("catmus_medieval", {"century": 13, "language": "Latin"}) == (1250, "handwritten", "Latin")
+    assert _row_facets("catmus_modern", {"not_before": 1600, "not_after": 1650, "writing_type": "printed",
+                                         "language": "fra"}) == (1625, "print", "fra")
+    assert [era_of(y) for y in (1250, 1625, 1889, None)] == ["medieval", "1500-1700", "later", "unknown"]
+    assert WikisourcePairs.pair_id("https://de.wikisource.org/wiki/Seite:Faust_I_(Goethe)_1808.djvu/7") == \
+        "wsde_Faust_I_Goethe_1808_djvu_0007"

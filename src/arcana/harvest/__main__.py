@@ -104,12 +104,27 @@ def main(argv=None) -> int:
     pr.add_argument("--work", action="append", default=[], help="extra Wikisource work URL (repeatable)")
     pr.add_argument("--clean-only", dest="clean_only", action="store_true",
                     help="only strip parser residue from existing Wikisource pair texts")
+    ht = sub.add_parser("htr", help="stratified sample of open HTR line datasets into pairs/htr_<name>/ (no training)")
+    ht.add_argument("--dir")
+    ht.add_argument("--datasets", default="catmus_medieval,catmus_modern")
+    ht.add_argument("--max-lines", dest="max_lines", default="30000,20000",
+                    help="per dataset, comma list aligned with --datasets")
     rg = sub.add_parser("rag")
     rg.add_argument("--dir")
     rg.add_argument("--out", default=None)
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
+
+    if a.cmd == "htr":
+        from .htr import ingest_htr
+        root = Path(a.dir) if a.dir else Paths().root
+        caps = [int(x) for x in a.max_lines.split(",")]
+        res = []
+        for i, name in enumerate(a.datasets.split(",")):
+            res.append(ingest_htr(root, name, caps[min(i, len(caps) - 1)], log=lambda m: print(m, file=sys.stderr)))
+            print(json.dumps(res[-1], ensure_ascii=False))
+        return 0
 
     if a.cmd in ("status", "add-topic", "rag"):
         from .state import State

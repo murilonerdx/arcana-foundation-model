@@ -257,7 +257,10 @@ os.environ["ARCANA_HARVEST_DIR"] = HARV
 os.environ["ARCANA_CORPUS_CATALOG"] = f"{ROOT}/02_INVENTORY/catalog.jsonl"
 os.environ["ARCANA_DATASETS_DIR"] = f"{ROOT}/07_DATASETS"
 !python -m arcana.harvest status --dir /content/harvest'''),
-    md("Pares imagem ↔ transcrição (Wikisource revisado, Wellcome ALTO, Internet Archive djvu). Não treina."),
+    md("Manuscritos: amostra estratificada de datasets HTR abertos (CATMuS Medieval/Modern, CC BY 4.0), linhas manuscritas com transcrição humana. Não treina."),
+    code('''!pip -q install datasets pyarrow
+!python -m arcana.harvest htr --dir /content/harvest --datasets catmus_medieval,catmus_modern --max-lines 30000,20000'''),
+    md("Pares imagem ↔ transcrição (Wikisource revisado de/la/en por obra, Wellcome ALTO, Internet Archive djvu; pré-1700 primeiro). Não treina."),
     code('''!python -m arcana.harvest pairs --dir /content/harvest --max-pairs 600 --max-pages-per-item 60 --max-seconds 5400 --max-fetches 4000 --upload none
 !wc -l /content/harvest/pairs_catalog.jsonl'''),
     md("Loop de coleta de documentos (deixe rodando; ■ interrompe — o checkpoint vai ao Drive a cada rodada)."),
