@@ -93,7 +93,7 @@ def cmd_audit(a) -> int:
     print(f"vocab: {len(vocab)} words from clean text-layer pages", flush=True)
     per_doc = defaultdict(Counter)
     by_method = defaultdict(Counter)
-    out = ext / "ocr_audit.jsonl"
+    out = ext / "ocr_audit.jsonl.tmp"  # written whole, then renamed: a reader never sees a half-written audit
     with out.open("w", encoding="utf-8") as f:
         for df in doc_files(ext):
             for l in df.open(encoding="utf-8"):
@@ -109,6 +109,7 @@ def cmd_audit(a) -> int:
                "by_method": {m: dict(c) for m, c in by_method.items()},
                "docs_needing_reocr": len(bad_docs), "vocab_size": len(vocab),
                "created": time.strftime("%F %T")}
+    out.replace(ext / "ocr_audit.jsonl")
     (ext / "ocr_audit_summary.json").write_text(json.dumps({**summary, "bad_docs": bad_docs}, indent=1),
                                                 encoding="utf-8")
     print(json.dumps(summary, indent=1))
@@ -352,9 +353,16 @@ def cmd_reocr(a) -> int:
     audit = defaultdict(dict)
     ap = ext / "ocr_audit.jsonl"
     if ap.exists():
-        for l in ap.open(encoding="utf-8"):
-            r = json.loads(l)
+        bad = 0
+        for l in ap.open(encoding="utf-8", errors="replace"):
+            try:
+                r = json.loads(l)
+            except json.JSONDecodeError:
+                bad += 1  # truncated/corrupt line (e.g. a run killed mid-write): skip, do not stop 17k pages
+                continue
             audit[r["doc_id"]][r["page"]] = r["verdict"]
+        if bad:
+            print(f"warning: skipped {bad} unreadable audit lines", flush=True)
     targets = []
     for df in doc_files(ext):
         pages = [json.loads(l) for l in df.open(encoding="utf-8")]
