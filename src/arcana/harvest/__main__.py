@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-from .config import RCLONE_DEFAULT, REMOTE_DIR, Limits, Paths
+from .config import REMOTE_DIR, Limits, Paths, find_rclone
 
 
 def build(args):
@@ -33,7 +33,7 @@ def build(args):
             setattr(limits, k, getattr(args, k))
     paths.ensure()
     state = State(paths.state)
-    rclone = args.rclone or os.environ.get("RCLONE") or (RCLONE_DEFAULT if Path(RCLONE_DEFAULT).exists() else "rclone")
+    rclone = args.rclone or find_rclone()
     sink = ImplementationAgent(paths, state, limits, PdfRenderer(use_playwright=not args.no_playwright),
                                upload=args.upload, rclone=rclone, remote=args.remote, drive_dir=args.drive_dir)
     sources = args.sources.split(",") if args.sources else None

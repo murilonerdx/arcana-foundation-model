@@ -8,8 +8,18 @@ from pathlib import Path
 # Generic identity: project name + public repo URL (Wikimedia etiquette asks for a contact URL).
 USER_AGENT = "ArcanaResearchHarvester/0.1 (+https://github.com/murilonerdx/arcana-foundation-model)"
 
-RCLONE_DEFAULT = ("C:/Users/T-GAMER/AppData/Local/Microsoft/WinGet/Packages/"
-                  "Rclone.Rclone_Microsoft.Winget.Source_8wekyb3d8bbwe/rclone-v1.76.1-windows-amd64/rclone.exe")
+def find_rclone() -> str:
+    """$RCLONE, else rclone on PATH, else a WinGet install under %LOCALAPPDATA% (no hardcoded user paths)."""
+    import glob
+    import shutil
+    if os.environ.get("RCLONE"):
+        return os.environ["RCLONE"]
+    if shutil.which("rclone"):
+        return shutil.which("rclone")
+    pat = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages", "Rclone.Rclone*",
+                       "rclone-*", "rclone.exe")
+    hits = sorted(glob.glob(pat))
+    return hits[-1] if hits else "rclone"
 REMOTE_DIR = "astaron:ASTARON_RAW/02_WEB_HARVEST"
 
 # (topic, search query, priority) — lower priority value = picked first.
