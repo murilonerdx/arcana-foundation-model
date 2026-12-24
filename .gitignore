@@ -1,0 +1,89 @@
+# ============================================================
+# ARCANA / ASTARON NEXUS — public repo. NEVER commit data,
+# documents, extracted text, model weights or credentials.
+# ============================================================
+
+# --- Credentials / secrets ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*token*
+!**/tokenizer*
+credentials*.json
+client_secret*.json
+service_account*.json
+.huggingface/
+hf_token*
+kaggle.json
+
+# --- Private corpus and everything derived from it (copyright + personal data) ---
+data/
+corpus/
+raw/
+**/01_RAW_DOCUMENTS/
+**/03_OCR/
+**/04_EXTRACTED_TEXT/
+**/05_NORMALIZED_DOCUMENTS/
+**/07_DATASETS/
+**/12_RAG/
+*.pdf
+*.epub
+*.doc
+*.docx
+*.xlsx
+*.zip
+*.rar
+*.7z
+*.jpg
+*.jpeg
+*.png
+*.tif
+*.tiff
+*.mp3
+*.mp4
+!docs/assets/*.png
+
+# --- Models / checkpoints ---
+outputs/
+checkpoints/
+models/
+*.safetensors
+*.bin
+*.gguf
+*.pt
+*.pth
+*.ckpt
+*.onnx
+wandb/
+runs/
+mlruns/
+
+# --- Indexes / caches ---
+*.faiss
+*.index
+*.sqlite
+*.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# --- Logs (may contain private paths) ---
+logs/
+*.log
+
+# --- OS / IDE ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml

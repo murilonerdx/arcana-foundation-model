@@ -1,0 +1,35 @@
+# PROJECT STATUS — ASTARON NEXUS / ARCANA
+
+_Last update: 2026-12-24_
+
+## Done (with evidence)
+- Local diagnostic of the user's PC (code-only machine): RTX 3070 8 GB, Python 3.11.9, torch 2.11+cu128, git 2.52.
+- Code modules written and smoke-tested on tiny synthetic data: `inventory`, `rag` (build+query), `datasets cpt`, `evaluate.score_item`, `envcheck` estimates.
+- Read-only inventory of `D:\Espiritualidade`: 1712 files, 10.4 GB, 117,771 PDF pages, 531 duplicate copies, 71 private files. Aggregates in `DATA_INVENTORY.md`.
+- Upload folder staged (hardlinks, no extra disk): `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` — 1113 unique non-private files, 7.77 GB.
+- Benchmark `arcana_bench_v0` (32 items) — rubrics pending human review.
+- 3 Colab notebooks generated (`notebooks/`), syntax-checked; **not yet executed on Colab**.
+- `.gitignore` blocks corpus, derived text, models, checkpoints, credentials.
+
+## In progress
+- Colab setup (user will open Colab via the browser extension).
+
+## Not done / not verified
+- No Colab session inspected yet → GPU, VRAM, compute units unknown.
+- `extract.py` OCR path and `ocr_bench.py` not yet run on real pages (will run on Colab).
+- No dataset built from the real corpus; no training; no baseline benchmark.
+- Unsloth training cell untested — API details may need adjustment on first run.
+
+## Needs user authorization / action
+- Upload `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (7.77 GB) to `MyDrive/ASTARON_NEXUS/01_RAW_DOCUMENTS/` — check Drive free space first (free plan = 15 GB). Private Astral readings already excluded.
+- Approve full training run after smoke-test cost estimate (compute units).
+- Hugging Face: token via Colab Secrets (`HF_TOKEN`); repos private until user decides.
+
+## Next task
+Run notebook 00 on Colab, then notebook 01 (inventory on Drive copy + OCR bench + sample-100 extraction).
+
+## How to resume
+1. `git clone https://github.com/murilonerdx/arcana-foundation-model.git`
+2. Read this file, `NEXT_STEPS.md`, `DECISIONS.md`, `ERRORS.md`.
+3. On Colab open the notebooks from GitHub (File → Open notebook → GitHub). All outputs persist in Drive `ASTARON_NEXUS/`;
+   training resumes from the latest checkpoint in `09_CHECKPOINTS/<RUN>` automatically.
