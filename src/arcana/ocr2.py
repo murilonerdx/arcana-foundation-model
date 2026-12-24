@@ -136,6 +136,12 @@ def resolve_model(key: str) -> dict:
 def clean_markup(t: str) -> str:
     """Strip markdown/HTML wrappers some OCR VLMs emit; keep line structure."""
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    # layout-OCR models (Chandra) caption pictures inside labelled blocks: that is generated prose, not
+    # text on the page, so it must never reach the corpus
+    t = re.sub(r"<(div|figure|section)[^>]*data-label=[\"'](?:Image|Figure|Picture|Diagram|Chart|Graphic|Photo)[\"'][^>]*>.*?</\1>",
+               "", t, flags=re.S | re.I)
+    t = re.sub(r"<img[^>]*>", "", t)
+    t = re.sub(r"<figcaption[^>]*>.*?</figcaption>", "", t, flags=re.S | re.I)
     t = re.sub(r"</?(?:div|span|p|br|table|tr|td|th|thead|tbody|section|header|footer|figure)[^>]*>", "\n", t)
     t = re.sub(r"<img[^>]*>", "", t)
     t = re.sub(r"^```\w*|```$", "", t, flags=re.M)
@@ -166,7 +172,8 @@ class VLM:
             {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(b).decode()}},
             {"type": "text", "text": prompt}]}] for b in pngs]
         outs = self.llm.chat(convs, self.sp, use_tqdm=False)
-        return [clean_markup(o.outputs[0].text) for o in outs]
+        self.last_raw = [o.outputs[0].text for o in outs]  # kept for audit: what the model really emitted
+        return [clean_markup(r) for r in self.last_raw]
 
 
 def agreement(a: str, b: str) -> float:
@@ -195,7 +202,8 @@ def cmd_transcribe(a) -> int:
     dt = time.time() - t1
     Path(a.out).write_text(json.dumps({"model": a.model, "id": vlm.m["id"], "load_s": round(load_s, 1),
                                        "s_per_page": round(dt / max(len(pages), 1), 3),
-                                       "texts": {p["key"]: t for p, t in zip(pages, texts)}},
+                                       "texts": {p["key"]: t for p, t in zip(pages, texts)},
+                                       "raw": {p["key"]: r for p, r in zip(pages, getattr(vlm, "last_raw", texts))}},
                                       ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
 
@@ -247,10 +255,13 @@ def cmd_bakeoff(a) -> int:
         rp = out / f"result_{key}.json"
         if not rp.exists():
             print(f"--- {key}", flush=True)
-            proc = subprocess.run([sys.executable, "-m", "arcana.ocr2", "transcribe", "--model", key,
-                                   "--pages", str(out / "pages.json"), "--out", str(rp)])
+            with open(out / f"log_{key}.txt", "w", encoding="utf-8") as lf:  # worker log kept for diagnosis
+                proc = subprocess.run([sys.executable, "-m", "arcana.ocr2", "transcribe", "--model", key,
+                                       "--pages", str(out / "pages.json"), "--out", str(rp)],
+                                      stdout=lf, stderr=subprocess.STDOUT)
             if proc.returncode or not rp.exists():
-                results[key] = {"error": f"failed (exit {proc.returncode})"}
+                tail = (out / f"log_{key}.txt").read_text(encoding="utf-8", errors="replace")[-1500:]
+                results[key] = {"error": f"failed (exit {proc.returncode})", "log_tail": tail}
                 continue
         results[key] = json.loads(rp.read_text(encoding="utf-8"))
     ok = {k: v for k, v in results.items() if "texts" in v}
