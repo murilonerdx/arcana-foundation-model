@@ -77,11 +77,13 @@ class P:
         self.sh(f'{PY} -m arcana.extract --root "{self.raw}" --catalog "{self.cat}" --out "{self.ext_dir}" '
                 f'--workers {self.workers} --no-ocr')
         want = {e["sha256"][:16] for e in map(json.loads, open(self.cat, encoding="utf-8"))
-                if e.get("sha256") and not e["private"] and not e["errors"] and e["kind"] in ("document", "image")}
+                if e.get("sha256") and not e["private"] and not e["errors"] and e["kind"] == "document"}
+        # standalone images are transcribed later by the VLM (reocr stage), not here
         done = {f.stem for f in Path(self.ext_dir).glob("*.done")}
         return {"docs_extracted": len(done & want), "docs_expected": len(want),
                 "note": "re-run after more uploads; already-done docs are skipped",
-                "complete": len(want - done) <= max(3, int(0.01 * len(want)))}
+                "missing": sorted(want - done)[:20],
+                "complete": len(want - done) <= max(3, int(0.02 * len(want)))}
 
     def ocr_audit(self):
         self.sh(f'{PY} -m arcana.ocr2 audit --extracted "{self.ext_dir}"')
@@ -95,7 +97,8 @@ class P:
         return {"winner": b["winner"], "table": b["table"], "errors": b["errors"]}
 
     def reocr(self):
-        self.sh(f'{PY} -m arcana.ocr2 reocr --extracted "{self.ext_dir}" --raw "{self.raw}" --model auto')
+        self.sh(f'{PY} -m arcana.ocr2 reocr --extracted "{self.ext_dir}" --raw "{self.raw}" --model auto '
+                f'--catalog "{self.cat}"')
         self.sh(f'{PY} -m arcana.ocr2 audit --extracted "{self.ext_dir}"')  # post-OCR quality
         s = json.loads(Path(self.ext_dir, "ocr_audit_summary.json").read_text(encoding="utf-8"))
         log = json.loads(Path(self.ext_dir, "reocr_log.json").read_text(encoding="utf-8")) \

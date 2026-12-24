@@ -318,7 +318,7 @@ def cmd_reocr(a) -> int:
             targets.append((df, pages, {p["page"] for p in sel}))
     n_pages = sum(len(t[2]) for t in targets)
     print(f"re-OCR: {n_pages} pages in {len(targets)} docs with {a.model}", flush=True)
-    if a.dry_run or not targets:
+    if a.dry_run:
         return 0
     if a.model == "auto":
         bo = ext / "ocr_bakeoff.json"
@@ -375,6 +375,30 @@ def cmd_reocr(a) -> int:
                      mean_quality=round(sum(r["quality"] for r in out) / len(out), 3))
             done.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         print(f"[{di}/{len(targets)}] {len(new)}p {pages[0]['rel_path'][:70]}", flush=True)
+    # standalone images (png/jpg scans) never had text: transcribe them whole with the same VLM
+    if a.catalog:
+        imgs = [e for e in map(json.loads, open(a.catalog, encoding="utf-8"))
+                if e.get("kind") == "image" and e.get("sha256") and not e["private"]
+                and not (ext / f"{e['sha256'][:16]}.done").exists() and (raw / e["rel_path"]).exists()]
+        seen = set()
+        imgs = [e for e in imgs if not (e["sha256"] in seen or seen.add(e["sha256"]))]
+        print(f"images to transcribe: {len(imgs)}", flush=True)
+        for i in range(0, len(imgs), a.batch):
+            part = imgs[i:i + a.batch]
+            pngs = []
+            for e in part:
+                with fitz.open(raw / e["rel_path"]) as d:  # normalizes jpg/png/tif to PNG, downscaled via dpi
+                    pngs.append(d[0].get_pixmap(dpi=min(a.dpi, 150)).tobytes("png"))
+            for e, t in zip(part, vlm.transcribe(pngs)):
+                did = e["sha256"][:16]
+                rec = {"doc_id": did, "sha256": e["sha256"], "rel_path": e["rel_path"], "page": 1,
+                       "method": f"vlm:{vlm.m['key']}", "text": t, "chars": len(t), "quality": quality_score(t),
+                       "ocr_conf": None, "flags": [], "review_status": "unvalidated"}
+                (ext / f"{did}.jsonl").write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
+                (ext / f"{did}.done").write_text(json.dumps({"doc_id": did, "rel_path": e["rel_path"],
+                                                             "status": "extracted", "pages": 1, "vlm_pages": 1,
+                                                             "chars": len(t)}, ensure_ascii=False), encoding="utf-8")
+                stats["images_vlm"] += 1
     (ext / "reocr_log.json").write_text(json.dumps({"model": a.model, "dpi": a.dpi, **stats,
                                                     "finished": time.strftime("%F %T")}, indent=1), encoding="utf-8")
     print(json.dumps(dict(stats), indent=1))
@@ -390,6 +414,7 @@ def main(argv=None) -> int:
     r.add_argument("--extracted", required=True)
     r.add_argument("--raw", required=True)
     r.add_argument("--model", default="auto", help="'auto' = bake-off winner, a MODELS key, or any HF VLM id")
+    r.add_argument("--catalog", help="also transcribe standalone image files listed in the catalog")
     r.add_argument("--only-flagged", action="store_true", help="only pages the audit marked garbage/suspect/empty")
     r.add_argument("--dpi", type=int, default=150)
     r.add_argument("--batch", type=int, default=16)
