@@ -235,3 +235,10 @@ def test_htr_facets_and_era():
     assert [era_of(y) for y in (1250, 1625, 1889, None)] == ["medieval", "1500-1700", "later", "unknown"]
     assert WikisourcePairs.pair_id("https://de.wikisource.org/wiki/Seite:Faust_I_(Goethe)_1808.djvu/7") == \
         "wsde_Faust_I_Goethe_1808_djvu_0007"
+
+
+def test_wikisource_year_parsing():
+    from arcana.harvest.pairs import index_year, title_year
+    assert title_year("https://upload.wikimedia.org/x/De_Occulta_Philosophia_Libri_III_1533.djvu/page5.jpg") == 1533
+    assert index_year('<tr><th>Year</th><td><a href="/wiki/Category:1651">1651</a></td></tr>') == 1651
+    assert index_year('<td id="ws-year">1904</td>') == 1904

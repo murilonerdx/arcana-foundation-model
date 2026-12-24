@@ -117,3 +117,16 @@ saved-image pixels.
 Not covered yet:
 - e-codices, Digital Bodleian and Folger: images only, no aligned transcriptions.
 - Dee's own manuscripts (BL Sloane 3188/3189/3191, Cotton App. XLVI): the BL offers no open IIIF.
+
+### Manuscripts: HTR line ground truth (`htr`) and steering (D-022)
+
+- `python -m arcana.harvest htr --datasets catmus_medieval,catmus_modern --max-lines 30000,20000` streams the HF
+  datasets (train split only), keeps a stratified sample and writes `pairs/htr_<name>/shard_NNNN.parquet`
+  (`pair_id, image bytes, image_ext, text, meta json`) plus `index.jsonl` and `SAMPLE_LOG.json`. One catalog row
+  per shard. CC BY 4.0 (cite clerice:hal-04453952 for Medieval); Modern rows carry the flag
+  `reused_source_datasets_licenses_not_stated_on_card`.
+- Every pair has `year`, `era` (medieval < 1500, 1500-1700, later, unknown), `script`
+  (handwritten / print / print_fraktur — Fraktur is a de.wikisource + year < 1850 heuristic, marked in meta).
+- Wikisource targets: `WIKISOURCE_TARGETS` in `config.py`; `WIKISOURCE_CAPS` (DNB 20);
+  `WIKISOURCE_PRUNE_ONCE` withdraws whole encyclopaedia volumes once.
+- `python -m arcana.harvest pairs-report` prints counts by source / era / script / license.

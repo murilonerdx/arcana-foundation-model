@@ -192,3 +192,6 @@ WIKISOURCE_TARGETS = {
 }
 # Works kept only as a small sample (off-topic but already collected)
 WIKISOURCE_CAPS = {"Dictionary_of_National_Biography": 20}
+# Whole reference volumes collected before article-level selection; their pairs are withdrawn once and only
+# the article's own pages are collected again.
+WIKISOURCE_PRUNE_ONCE = ["EB1911_Volume", "Encyclop_dia_Britannica", "Zweihundert_deutsche"]

@@ -162,6 +162,34 @@ def cap_work_pairs(root: Path, source: str, token: str, keep: int) -> int:
     return len(gone)
 
 
+def backfill_meta(root: Path) -> int:
+    """Add year/era/script to page pairs saved before those fields existed (from the harvest catalog or title)."""
+    from .sink import read_jsonl
+    cat = list(read_jsonl(root / "catalog.jsonl"))
+    n = 0
+    for j in (root / "pairs").glob("*/*.json"):
+        try:
+            m = json.loads(j.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if m.get("era") not in (None, "unknown"):
+            continue
+        year, src = m.get("year"), m.get("source")
+        if not year and src in ("wellcome", "archive"):
+            key = m["pair_id"].split("_", 1)[1].rsplit("_", 1)[0]
+            for e in cat:
+                if key in e.get("url", ""):
+                    year = year_from(e.get("year"), (e.get("meta") or {}).get("production"), e.get("license_basis"))
+                    break
+        year = year or title_year(m.get("image_url", "") or m["pair_id"])
+        m.update(year=year, era=era_of(year), script=m.get("script") or "print")
+        tmp = j.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(j)
+        n += 1
+    return n
+
+
 def clean_ws_text(text: str) -> str:
     """Drop MediaWiki parser-report residue ("NewPP limit report ...") that can trail a Page: body."""
     return re.split(r"\n?\s*NewPP limit report", text, maxsplit=1)[0].strip()
@@ -200,7 +228,23 @@ def _get(f: PoliteFetcher, url: str, timeout: int = 90, max_bytes: int | None = 
 
 
 # --------------------------------------------------------------------------- Wikisource Page: namespace
-_YEAR_FIELD = re.compile(r'id="ws-year"[^>]*>(.*?)</', re.S)
+_YEAR_FIELD = re.compile(r'id="ws-year"[^>]*>(.*?)</(?:td|div|span)', re.S)
+_YEAR_ROW = re.compile(r'>\s*(?:Year|Jahr|Annus|Anno|Année)\s*(?:</[^>]+>\s*|<[^>]+>\s*)*?(1[0-9]{3})\b', re.S)
+
+
+def index_year(html: str) -> int | None:
+    m = _YEAR_FIELD.search(html)
+    if m:
+        y = year_from(re.sub(r"<[^>]+>", " ", m.group(1)))
+        if y:
+            return y
+    m = _YEAR_ROW.search(html)
+    return int(m.group(1)) if m else None
+
+
+def title_year(url_or_title: str) -> int | None:
+    """Year in a scan/work title, e.g. 'De_Occulta_Philosophia_Libri_III_1533.djvu' -> 1533."""
+    return year_from(re.sub(r"[_./()]+", " ", unquote(url_or_title)))
 
 
 def _fold(s: str) -> str:
@@ -230,23 +274,30 @@ class WikisourcePairs:
         return list(dict.fromkeys(urls))
 
     def index_pages(self, f: PoliteFetcher, work_url: str) -> tuple[list[str], int | None]:
-        """Work or Index page -> (every Page: URL in book order, publication year from the Index if stated)."""
+        """Work page -> (its Page: URLs in order, publication year).
+        A work/article page that transcludes pages yields only those pages (an encyclopedia article gives its
+        own pages, not the whole volume); an Index: page, or a work that only links its Index, yields every page."""
         base = work_url.split("/wiki/", 1)[0]
-        if "/wiki/Index:" in work_url:
+        pages, idx = [], []
+        if "/wiki/Index:" in work_url or re.search(r"/wiki/(?:Liber|Indice):", work_url):
             idx = [work_url.split(base, 1)[1]]
         else:
             html = _get(f, work_url).text
-            idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
-            if not idx:  # transcluded works link Page: directly; derive the Index from the first one
-                pg = _PAGE_LINK.findall(html)
-                if pg:
-                    idx = ["/wiki/Index:" + pg[0].split(":", 1)[1].rsplit("/", 1)[0]]
-        pages, year = [], None
+            pages = [urljoin(base, p) for p in dict.fromkeys(_PAGE_LINK.findall(html))]
+            if not pages:
+                idx = list(dict.fromkeys(_INDEX_LINK.findall(html)))
+        year = None
+        if pages:  # one Index fetch for the year
+            i = "/wiki/Index:" + pages[0].split("/wiki/", 1)[1].split(":", 1)[1].rsplit("/", 1)[0]
+            try:
+                year = index_year(_get(f, urljoin(base, i)).text)
+            except (ConnectionError, PermissionError):
+                pass
         for i in idx[:3]:
             ih = _get(f, urljoin(base, i)).text
-            ym = _YEAR_FIELD.search(ih)
-            year = year or year_from(re.sub(r"<[^>]+>", " ", ym.group(1)) if ym else None)
+            year = year or index_year(ih)
             pages += [urljoin(base, p) for p in dict.fromkeys(_PAGE_LINK.findall(ih)) if urljoin(base, p) not in pages]
+        year = year or title_year(pages[0] if pages else work_url)
         return pages, year
 
     @staticmethod
@@ -430,6 +481,7 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
     """Walk the harvest catalog (already rights-classified docs) and turn their scans into pairs."""
     from .sink import read_jsonl
     sink = PairSink(root)
+    backfill_meta(root)
     cat = list(read_jsonl(root / "catalog.jsonl"))
 
     def item_year(e):
@@ -485,6 +537,14 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
         def run_wikisource():
             from .config import WIKISOURCE_CAPS, WIKISOURCE_TARGETS
             ws = WikisourcePairs()
+            from .config import WIKISOURCE_PRUNE_ONCE
+            for token in WIKISOURCE_PRUNE_ONCE:  # whole volumes pulled in by an article link, before D-022
+                mark = root / "withdrawn" / "pairs" / f".pruned_{token}"
+                if not mark.exists():
+                    moved = cap_work_pairs(root, "wikisource", token, 0)
+                    mark.parent.mkdir(parents=True, exist_ok=True)
+                    mark.write_text(str(moved), encoding="utf-8")
+                    log(f"wikisource prune {token}: moved {moved} to withdrawn/pairs/")
             for token, keep in WIKISOURCE_CAPS.items():
                 moved = cap_work_pairs(root, "wikisource", token, keep)
                 if moved:
@@ -559,7 +619,8 @@ def pairs_report(root: Path) -> dict:
         except ValueError:
             continue
         src = m.get("source", j.parent.name)
-        year = m.get("year") or (cat_year(m["pair_id"]) if src in ("wellcome", "archive") else None)
+        year = m.get("year") or (cat_year(m["pair_id"]) if src in ("wellcome", "archive") else None) \
+            or title_year(m.get("image_url", ""))
         era = m.get("era") if m.get("era") not in (None, "unknown") else era_of(year)
         script = m.get("script") or "print"
         lic = f"img:{m.get('image_license')}/txt:{m.get('text_license')}"
