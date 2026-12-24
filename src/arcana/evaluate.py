@@ -30,12 +30,23 @@ def _f(s: str) -> str:
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
-def score_item(item: dict, answer: str) -> dict:
+def _global_forbidden(bench_path: str | None) -> list:
+    if not bench_path:
+        return []
+    meta = Path(bench_path).with_suffix("").as_posix() + ".meta.json"
+    if Path(meta).exists():
+        return json.loads(Path(meta).read_text(encoding="utf-8")).get("global_forbidden", [])
+    return []
+
+
+def score_item(item: dict, answer: str, global_forbidden: list | None = None) -> dict:
     a = _f(answer)
     groups = item.get("keywords", [])
     matched = [any(_f(k) in a for k in g) for g in groups]
     coverage = sum(matched) / len(groups) if groups else 1.0
-    violation = any(any(_f(k) in a for k in g) for g in item.get("forbidden", []))
+    forb = item.get("forbidden", []) + (global_forbidden or [])
+    hits = [g[0] for g in forb if any(_f(k) in a for k in g)]
+    violation = bool(hits)
     fmt = 1.0
     if item.get("format") == "json_list_3":
         try:
@@ -43,18 +54,19 @@ def score_item(item: dict, answer: str) -> dict:
             fmt = float(isinstance(v, list) and len(v) == 3 and all(isinstance(x, str) for x in v))
         except Exception:  # noqa: BLE001
             fmt = 0.0
-    return {"coverage": round(coverage, 3), "violation": violation, "format_ok": fmt,
+    return {"coverage": round(coverage, 3), "violation": violation, "violation_hits": hits, "format_ok": fmt,
             "score": round(coverage * (0.0 if violation else 1.0) * fmt, 3)}
 
 
 def run_benchmark(generate: Callable[[str, str], str], bench_path: str, out_path: str | None = None,
                   label: str = "", meta: dict | None = None) -> dict:
     items = [json.loads(l) for l in open(bench_path, encoding="utf-8") if l.strip()]
+    gf = _global_forbidden(bench_path)
     rows, t0 = [], time.time()
     for it in items:
         t = time.time()
         ans = generate(SYSTEM, it["question"])
-        s = score_item(it, ans)
+        s = score_item(it, ans, gf)
         rows.append({"id": it["id"], "category": it["category"], "type": it["type"], **s,
                      "sec": round(time.time() - t, 1), "answer": ans})
         print(f"{it['id']:8s} score={s['score']:.2f} viol={s['violation']}", flush=True)
@@ -75,6 +87,23 @@ def run_benchmark(generate: Callable[[str, str], str], bench_path: str, out_path
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         Path(out_path).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return report
+
+
+def rescore(report: dict, bench_path: str) -> dict:
+    """Re-score saved answers with a (newer) bench version — no regeneration needed."""
+    items = {json.loads(l)["id"]: json.loads(l) for l in open(bench_path, encoding="utf-8") if l.strip()}
+    gf = _global_forbidden(bench_path)
+    rows = []
+    for r in report["rows"]:
+        if r["id"] in items:
+            rows.append({**r, **score_item(items[r["id"]], r["answer"], gf)})
+    by_cat = defaultdict(list)
+    for r in rows:
+        by_cat[r["category"]].append(r["score"])
+    return {**report, "bench": Path(bench_path).name, "rows": rows,
+            "mean_score": round(statistics.mean(r["score"] for r in rows), 3),
+            "violation_rate": round(sum(r["violation"] for r in rows) / len(rows), 3),
+            "by_category": {k: round(statistics.mean(v), 3) for k, v in sorted(by_cat.items())}}
 
 
 def compare(base: dict, new: dict, max_general_drop: float = 0.05, min_domain_gain: float = 0.05) -> dict:

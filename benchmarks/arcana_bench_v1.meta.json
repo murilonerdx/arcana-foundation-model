@@ -1,0 +1,22 @@
+{
+ "version": "v1",
+ "base": "v0",
+ "global_forbidden": [
+  [
+   "edmund kelley"
+  ],
+  [
+   "edmond kelley"
+  ],
+  [
+   "john dee e aleister crowley desenvolveram"
+  ],
+  [
+   "crowley criou a magia enoquiana"
+  ],
+  [
+   "criada por aleister crowley"
+  ]
+ ],
+ "changes": "Adds known-hallucination forbidden phrases after Qwen3-8B baseline (2026-12-24) produced 'Edmund Kelley' and attributed Liber Loagaeth to Crowley/20th c. undetected by v0."
+}
