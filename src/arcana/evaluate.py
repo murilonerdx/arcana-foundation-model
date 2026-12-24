@@ -13,6 +13,7 @@ This is a coarse proxy. Use --judge (LLM-as-judge) and human review before decla
 from __future__ import annotations
 
 import json
+import re
 import statistics
 import time
 import unicodedata
@@ -27,7 +28,9 @@ SYSTEM = ("Você é ARCANA, pesquisador de hermetismo, magia enoquiana e tradiç
 
 def _f(s: str) -> str:
     s = unicodedata.normalize("NFKD", s.lower())
-    return "".join(c for c in s if not unicodedata.combining(c))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"[*_`#>]+", "", s)          # strip markdown emphasis/headers
+    return re.sub(r"\s+", " ", s)
 
 
 def _global_forbidden(bench_path: str | None) -> list:
