@@ -136,12 +136,13 @@ Full fine-tuning de 8B **não cabe** em uma GPU do Colab (≈130 GB com AdamW); 
     code("!pip -q install unsloth\n!pip -q install --no-deps --upgrade \"trl>=0.18\" peft accelerate bitsandbytes"),
     code(TRAIN_CFG),
     code('''import json, os, time, torch
+import unsloth
 from unsloth import FastLanguageModel, UnslothTrainer, UnslothTrainingArguments, is_bfloat16_supported
 from datasets import load_dataset
 CKPT = f"{ROOT}/09_CHECKPOINTS/{RUN}"; RUNDIR = f"{ROOT}/08_TRAINING/{RUN}"
 os.makedirs(CKPT, exist_ok=True); os.makedirs(RUNDIR, exist_ok=True)
 cfg = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, (str, int, float, bool))}
-cfg["dataset_manifest"] = json.load(open(f"{DATASET}/manifest.json"))["files"]
+cfg["dataset_manifest"] = json.load(open(f"{DATASET}/manifest.json"))["files"] if os.path.exists(f"{DATASET}/manifest.json") else None
 cfg["gpu"] = torch.cuda.get_device_name(0)
 json.dump(cfg, open(f"{RUNDIR}/config.json", "w"), indent=1)
 
@@ -154,7 +155,7 @@ def make_gen(m):
     def gen(system, q):
         msgs = [{"role":"system","content":system},{"role":"user","content":q}]
         ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", enable_thinking=False).to("cuda")
-        out = m.generate(input_ids=ids, max_new_tokens=450, temperature=0.3, do_sample=True, top_p=0.9)
+        out = m.generate(input_ids=ids, max_new_tokens=450, do_sample=False)  # greedy = reproducible eval
         return tok.decode(out[0][ids.shape[1]:], skip_special_tokens=True)
     return gen
 BASE_EVAL = f"{ROOT}/11_EVALUATION/base_{BASE.split('/')[-1]}_bench_v0.json"
