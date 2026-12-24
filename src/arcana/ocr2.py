@@ -324,6 +324,12 @@ def cmd_reocr(a) -> int:
         pages = [json.loads(l) for l in df.open(encoding="utf-8")]
         if not pages or not pages[0]["rel_path"].lower().endswith(".pdf"):
             continue
+        if a.retry_vlm:  # hybrid pass 2: redo only pages the fast VLM got wrong (per the post-OCR audit)
+            sel = [p for p in pages if p["method"] == f"vlm:{a.retry_vlm}"
+                   and audit[p["doc_id"]].get(p["page"]) in ("garbage", "suspect", "empty")]
+            if sel:
+                targets.append((df, pages, {p["page"] for p in sel}))
+            continue
         sel = [p for p in pages if not p["method"].startswith("vlm") and (
             (a.only_flagged and audit[p["doc_id"]].get(p["page"]) in ("garbage", "suspect", "empty"))
             or (not a.only_flagged and (p["method"].startswith(("rapidocr", "pending_ocr"))
@@ -332,8 +338,8 @@ def cmd_reocr(a) -> int:
             targets.append((df, pages, {p["page"] for p in sel}))
     n_pages = sum(len(t[2]) for t in targets)
     print(f"re-OCR: {n_pages} pages in {len(targets)} docs with {a.model}", flush=True)
-    if a.dry_run:
-        return 0
+    if a.dry_run or (not targets and not a.catalog):
+        return 0  # nothing to do: do not load a model onto the GPU
     if a.model == "auto":
         bo = ext / "ocr_bakeoff.json"
         if not bo.exists():
@@ -375,6 +381,10 @@ def cmd_reocr(a) -> int:
                        "review_status": "unvalidated"}
                 if "vlm_disagreement" in flags:
                     rec["prev_text"] = p["text"]
+                if a.retry_vlm and quality_score(t) < p["quality"]:  # strong model did worse: keep fast result
+                    out.append(p)
+                    stats["kept_fast"] += 1
+                    continue
                 out.append(rec)
                 stats["pages_reocr"] += 1
             else:
@@ -413,6 +423,7 @@ def cmd_reocr(a) -> int:
                                                              "status": "extracted", "pages": 1, "vlm_pages": 1,
                                                              "chars": len(t)}, ensure_ascii=False), encoding="utf-8")
                 stats["images_vlm"] += 1
+    (ext / f"reocr_log_{a.model}.json").write_text(json.dumps({"model": a.model, **stats}, ensure_ascii=False), encoding="utf-8")
     (ext / "reocr_log.json").write_text(json.dumps({"model": a.model, "dpi": a.dpi, **stats,
                                                     "finished": time.strftime("%F %T")}, indent=1), encoding="utf-8")
     print(json.dumps(dict(stats), indent=1))
@@ -429,6 +440,7 @@ def main(argv=None) -> int:
     r.add_argument("--raw", required=True)
     r.add_argument("--model", default="auto", help="'auto' = bake-off winner, a MODELS key, or any HF VLM id")
     r.add_argument("--catalog", help="also transcribe standalone image files listed in the catalog")
+    r.add_argument("--retry-vlm", help="hybrid pass 2: re-OCR only pages done by this VLM key that the audit flags")
     r.add_argument("--only-flagged", action="store_true", help="only pages the audit marked garbage/suspect/empty")
     r.add_argument("--dpi", type=int, default=150)
     r.add_argument("--batch", type=int, default=16)

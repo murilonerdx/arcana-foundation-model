@@ -96,10 +96,18 @@ class P:
         b = json.loads(Path(self.ext_dir, "ocr_bakeoff.json").read_text(encoding="utf-8"))
         return {"winner": b["winner"], "table": b["table"], "errors": b["errors"]}
 
+    # Hybrid re-OCR (user decision 2026-12-24): the fast model reads every page, the strong model redoes
+    # only the pages the post-OCR audit still flags. Bake-off: Chandra 2 best on scans (0.731 vocab hit,
+    # 3.9 s/page on L4), PaddleOCR-VL near it (0.665) at 0.9 s/page.
+    OCR_FAST, OCR_STRONG = "paddleocr_vl", "chandra2"
+
     def reocr(self):
-        self.sh(f'{PY} -m arcana.ocr2 reocr --extracted "{self.ext_dir}" --raw "{self.raw}" --model auto '
-                f'--catalog "{self.cat}"')
-        self.sh(f'{PY} -m arcana.ocr2 audit --extracted "{self.ext_dir}"')  # post-OCR quality
+        ocr = f'{PY} -m arcana.ocr2'
+        self.sh(f'{ocr} reocr --extracted "{self.ext_dir}" --raw "{self.raw}" --model {self.OCR_FAST} --catalog "{self.cat}"')
+        self.sh(f'{ocr} audit --extracted "{self.ext_dir}"')
+        self.sh(f'{ocr} reocr --extracted "{self.ext_dir}" --raw "{self.raw}" --model {self.OCR_STRONG} '
+                f'--retry-vlm {self.OCR_FAST}')
+        self.sh(f'{ocr} audit --extracted "{self.ext_dir}"')  # final post-OCR quality
         s = json.loads(Path(self.ext_dir, "ocr_audit_summary.json").read_text(encoding="utf-8"))
         log = json.loads(Path(self.ext_dir, "reocr_log.json").read_text(encoding="utf-8")) \
             if Path(self.ext_dir, "reocr_log.json").exists() else {}
