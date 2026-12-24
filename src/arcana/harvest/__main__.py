@@ -109,12 +109,20 @@ def main(argv=None) -> int:
     ht.add_argument("--datasets", default="catmus_medieval,catmus_modern")
     ht.add_argument("--max-lines", dest="max_lines", default="30000,20000",
                     help="per dataset, comma list aligned with --datasets")
+    pr = sub.add_parser("pairs-report", help="counts of pairs by source/era/script/license")
+    pr.add_argument("--dir")
     rg = sub.add_parser("rag")
     rg.add_argument("--dir")
     rg.add_argument("--out", default=None)
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
+
+    if a.cmd == "pairs-report":
+        from .pairs import pairs_report
+        rep = pairs_report(Path(a.dir) if a.dir else Paths().root)
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+        return 0
 
     if a.cmd == "htr":
         from .htr import ingest_htr

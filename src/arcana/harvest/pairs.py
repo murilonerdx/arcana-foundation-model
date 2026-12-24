@@ -534,3 +534,47 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
     except BudgetExceeded as ex:
         stats["stopped"] = str(ex)
     return stats
+
+
+# --------------------------------------------------------------------------- report
+def pairs_report(root: Path) -> dict:
+    """Counts by source / era / script / license over page pairs (.json) and HTR line shards (index.jsonl).
+    Page pairs saved before era/script existed are dated from the harvest catalog entry they came from."""
+    from collections import Counter
+    from .sink import read_jsonl
+    cat = list(read_jsonl(root / "catalog.jsonl"))
+
+    def cat_year(pid: str):
+        key = pid.split("_", 1)[1].rsplit("_", 1)[0]
+        for e in cat:
+            if key and key in e.get("url", ""):
+                return year_from(e.get("year"), (e.get("meta") or {}).get("production"), e.get("license_basis"))
+        return None
+
+    out = {k: Counter() for k in ("source", "era", "script", "license", "source_era", "source_script")}
+    units = Counter()
+    for j in sorted((root / "pairs").glob("*/*.json")):
+        try:
+            m = json.loads(j.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        src = m.get("source", j.parent.name)
+        year = m.get("year") or (cat_year(m["pair_id"]) if src in ("wellcome", "archive") else None)
+        era = m.get("era") if m.get("era") not in (None, "unknown") else era_of(year)
+        script = m.get("script") or "print"
+        lic = f"img:{m.get('image_license')}/txt:{m.get('text_license')}"
+        n = max(1, len(m.get("lines") or [])) if m.get("granularity") == "line" else 1
+        for k, v in (("source", src), ("era", era), ("script", script), ("license", lic),
+                     ("source_era", f"{src}|{era}"), ("source_script", f"{src}|{script}")):
+            out[k][v] += 1
+        units[f"{src}:lines"] += len(m.get("lines") or [])
+    for idx in sorted((root / "pairs").glob("htr_*/index.jsonl")):
+        src = idx.parent.name
+        for r in read_jsonl(idx):
+            lic = f"img:{r.get('image_license')}/txt:{r.get('text_license')}"
+            for k, v in (("source", src), ("era", r.get("era")), ("script", r.get("script")), ("license", lic),
+                         ("source_era", f"{src}|{r.get('era')}"), ("source_script", f"{src}|{r.get('script')}")):
+                out[k][v] += 1
+    res = {k: dict(sorted(v.items(), key=lambda kv: -kv[1])) for k, v in out.items()}
+    res["page_pair_lines"] = dict(units)
+    return res
