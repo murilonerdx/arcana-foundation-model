@@ -26,3 +26,21 @@ T4 has no native bf16 (torch reports emulated support) → training uses fp16 on
 Smoke-test measurements (peak VRAM, s/step, tokens/s) will be appended here.
 
 Local PC (not used for training, per user): RTX 3070 8 GB, Python 3.11, torch 2.11+cu128.
+
+## OCR bake-off on the corpus (2026-12-24, Colab L4 24 GB, vLLM, 150 dpi, batch 16)
+
+40 pages with a native text layer (ground truth) + 30 scanned pages. Measured, not vendor numbers.
+
+| Model | char-sim vs text layer | corpus-vocab hit on scans | s/page | score |
+|---|---|---|---|---|
+| Chandra OCR 2 (`datalab-to/chandra-ocr-2`) | 0.967 | **0.731** | 3.91 | **0.896** (winner) |
+| PaddleOCR-VL (`PaddlePaddle/PaddleOCR-VL`) | **0.977** | 0.665 | **0.94** | 0.883 |
+| RapidOCR (baseline, CPU) | 0.968 | 0.676 | 1.63 (CPU) | 0.880 |
+| Qwen3-VL-8B | — | — | — | failed: KV cache does not fit L4 |
+
+Findings:
+- Chandra captions pictures ("The diagram is a complex symbolic composition...") inside `data-label="Image"` blocks.
+  Those captions are generated prose and are now dropped by `clean_markup`; raw output kept for audit.
+- Manual check (Claude, on Colab): Chandra reads 1710 German Fraktur (Catalogus Rariorum Manuscriptorum) correctly with minor letter errors.
+- Corpus audit: 93,737 pages / 1,023 docs; 13,397 scanned pages without text; 331 docs need re-OCR.
+- Projection for re-OCR of ~15k pages on L4: Chandra ≈ 16–17 h, PaddleOCR-VL ≈ 4 h (from s/page above; not yet run).
