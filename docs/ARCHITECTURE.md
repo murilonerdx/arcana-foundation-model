@@ -19,6 +19,18 @@ D:\Espiritualidade ──(upload)──> Drive 01_RAW_DOCUMENTS
    └──── answer = model(question + retrieved passages with [n] citations) ────> export GGUF / Ollama / HF (private)
 ```
 
+## Web harvester (`src/arcana/harvest/`, see HARVESTER.md)
+```
+Orchestrator (topic frontier, SQLite checkpoint, budget) ──> SearchAgent adapters (Wikimedia, Archive, Gutenberg, site indexes)
+      ▲  concept links                                            │ candidate URLs
+      │                                                    ValidationAgent (robots, spam, lang, quality, relevance,
+      │                                                      sha256 + MinHash dedupe vs harvest + corpus catalog, license)
+      └──────────────── ImplementationAgent: PDF (Playwright) + text JSONL + catalog ──rclone──> ASTARON_RAW/02_WEB_HARVEST
+                                    │                         └─> rag_queue.jsonl ─> arcana.rag build (web index)
+                                    └─> web_vN dataset (public_domain + cc_by_sa only) + READY_FOR_TRAINING.json
+                                          └─> (human) batched training run ─> evaluate.compare gate
+```
+
 ## Key rules encoded in code
 - Original files are read-only; outputs are written atomically (`.tmp` → rename); datasets refuse to overwrite a version.
 - Provenance: every page/chunk/example carries `doc_id` (sha256 prefix), `rel_path`, `page`, extraction `method`.

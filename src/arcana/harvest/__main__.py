@@ -1,0 +1,140 @@
+"""CLI for the ARCANA web harvester.
+
+    python -m arcana.harvest run    --topics 3 --max-pages 20 [--sources wikipedia,archive] [--upload rclone|drive_dir|none]
+    python -m arcana.harvest loop   --interval 3600 --topics 3 --max-pages 20 [--iterations 0]
+    python -m arcana.harvest status
+    python -m arcana.harvest add-topic "Liber Juratus" --query "Sworn Book of Honorius"
+    python -m arcana.harvest dataset [--force]      # cut web_vN now if there is new train-eligible material
+    python -m arcana.harvest rag                    # rebuild the web RAG index from the queue (BM25)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from .config import RCLONE_DEFAULT, REMOTE_DIR, Limits, Paths
+
+
+def build(args):
+    from .orchestrator import Orchestrator
+    from .sink import ImplementationAgent, PdfRenderer
+    from .state import State
+
+    paths = Paths()
+    if args.dir:
+        paths.root = Path(args.dir)
+        os.environ["ARCANA_HARVEST_DIR"] = args.dir
+    limits = Limits()
+    for k in ("max_fetches", "max_seconds", "min_delay_s"):
+        if getattr(args, k, None) is not None:
+            setattr(limits, k, getattr(args, k))
+    paths.ensure()
+    state = State(paths.state)
+    rclone = args.rclone or os.environ.get("RCLONE") or (RCLONE_DEFAULT if Path(RCLONE_DEFAULT).exists() else "rclone")
+    sink = ImplementationAgent(paths, state, limits, PdfRenderer(use_playwright=not args.no_playwright),
+                               upload=args.upload, rclone=rclone, remote=args.remote, drive_dir=args.drive_dir)
+    sources = args.sources.split(",") if args.sources else None
+    return Orchestrator(paths, limits, sources=sources, sink=sink, state=state)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m arcana.harvest")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def common(p):
+        p.add_argument("--dir", help="harvest dir (default data/harvest or $ARCANA_HARVEST_DIR)")
+        p.add_argument("--sources", help="comma list: wikipedia,wikisource,archive,gutenberg,sacred_texts,"
+                                         "esoteric_archives,hermetic_library")
+        p.add_argument("--upload", default="rclone", choices=["rclone", "drive_dir", "none"])
+        p.add_argument("--rclone")
+        p.add_argument("--remote", default=REMOTE_DIR)
+        p.add_argument("--drive-dir", dest="drive_dir", help="mounted Drive folder (Colab) for --upload drive_dir")
+        p.add_argument("--no-playwright", action="store_true", help="PDF via PyMuPDF text render only")
+        p.add_argument("--max-fetches", dest="max_fetches", type=int)
+        p.add_argument("--max-seconds", dest="max_seconds", type=int)
+        p.add_argument("--min-delay", dest="min_delay_s", type=float)
+
+    r = sub.add_parser("run")
+    common(r)
+    r.add_argument("--topics", type=int, default=3)
+    r.add_argument("--max-pages", type=int, default=20)
+    r.add_argument("--no-dataset", action="store_true")
+    lp = sub.add_parser("loop")
+    common(lp)
+    lp.add_argument("--interval", type=int, default=3600, help="seconds between runs")
+    lp.add_argument("--topics", type=int, default=3)
+    lp.add_argument("--max-pages", type=int, default=20)
+    lp.add_argument("--iterations", type=int, default=0, help="0 = until frontier exhausted / Ctrl+C")
+    st = sub.add_parser("status")
+    st.add_argument("--dir")
+    at = sub.add_parser("add-topic")
+    at.add_argument("name")
+    at.add_argument("--query")
+    at.add_argument("--priority", type=int, default=20)
+    at.add_argument("--dir")
+    ds = sub.add_parser("dataset")
+    common(ds)
+    ds.add_argument("--force", action="store_true")
+    up = sub.add_parser("upload", help="upload files not yet on Drive (rclone or --drive-dir)")
+    common(up)
+    rl = sub.add_parser("relicense", help="re-classify rights of harvested docs (human review)")
+    common(rl)
+    rl.add_argument("license", choices=["public_domain", "cc_by_sa", "copyrighted_unknown"])
+    rl.add_argument("--basis", required=True, help="why (kept in license_basis)")
+    rl.add_argument("--doc-ids", dest="doc_ids", help="comma list")
+    rl.add_argument("--source", help="all docs from this source")
+    rg = sub.add_parser("rag")
+    rg.add_argument("--dir")
+    rg.add_argument("--out", default=None)
+    a = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
+
+    if a.cmd in ("status", "add-topic", "rag"):
+        from .state import State
+        paths = Paths()
+        if a.dir:
+            paths.root = Path(a.dir)
+        st = State(paths.ensure().state)
+        if a.cmd == "status":
+            s = st.summary()
+            if paths.ready_flag.exists():
+                s["ready_for_training"] = json.loads(paths.ready_flag.read_text(encoding="utf-8"))
+            print(json.dumps(s, ensure_ascii=False, indent=1, default=str))
+        elif a.cmd == "add-topic":
+            print("added" if st.add_topic(a.name, a.query or a.name, 0, a.priority) else "exists")
+        else:
+            from .. import rag
+            out = a.out or str(paths.root / "rag")
+            ns = argparse.Namespace(extracted=str(paths.text), catalog=str(paths.catalog), out=out, dense=False,
+                                    dense_model="intfloat/multilingual-e5-small")
+            rc = rag.build(ns)
+            st.db.execute("UPDATE docs SET rag_queued=1")
+            st.db.commit()
+            return rc
+        return 0
+
+    orch = build(a)
+    if a.cmd == "run":
+        res = orch.run(a.topics, a.max_pages, upload=a.upload != "none", cut_dataset=not a.no_dataset)
+        print(json.dumps(res, ensure_ascii=False, indent=1, default=str))
+    elif a.cmd == "loop":
+        try:
+            orch.loop(a.interval, a.topics, a.max_pages, a.iterations)
+        except KeyboardInterrupt:
+            print("loop stopped by user; state is checkpointed", file=sys.stderr)
+    elif a.cmd == "relicense":
+        ids = orch.sink.relicense(a.license, a.basis, a.doc_ids.split(",") if a.doc_ids else None, a.source)
+        print(json.dumps({"relicensed": ids, "license": a.license}, indent=1))
+    elif a.cmd == "upload":
+        print(json.dumps(orch.sink.upload_pending(), ensure_ascii=False, indent=1))
+    elif a.cmd == "dataset":
+        print(json.dumps(orch.sink.maybe_cut_dataset(force=a.force), ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -207,12 +207,42 @@ if EXPORT:
 ]
 
 
+N03 = [
+    md("""# ARCANA · 03 — Coletor web (harvester) em loop
+Coleta páginas de fontes livres (Wikipedia/Wikisource CC BY-SA, Internet Archive e Gutenberg domínio público,
+sacred-texts, esotericarchives) obedecendo robots.txt, com proveniência e licença por documento.
+**Não usa GPU** e **não treina**: só gera PDFs + texto + catálogo em `ASTARON_RAW/02_WEB_HARVEST/` e,
+quando há material suficiente, um dataset imutável `web_vN` + flag `READY_FOR_TRAINING.json`.
+No Colab o envio é por cópia para o Drive montado (`--upload drive_dir`), sem rclone."""),
+    code(COMMON_SETUP),
+    code('''!pip -q install playwright beautifulsoup4 lxml pymupdf
+!playwright install --with-deps chromium > /dev/null
+import os
+HARV = "/content/harvest"            # trabalho local rápido; estado persistido no Drive abaixo
+DRIVE_HARV = "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
+os.makedirs(DRIVE_HARV, exist_ok=True)
+# retomar estado (checkpoint) se já existir no Drive
+if os.path.exists(f"{DRIVE_HARV}/state.sqlite") and not os.path.exists(f"{HARV}/state.sqlite"):
+    os.makedirs(HARV, exist_ok=True); import shutil; shutil.copy2(f"{DRIVE_HARV}/state.sqlite", f"{HARV}/state.sqlite")
+os.environ["ARCANA_HARVEST_DIR"] = HARV
+os.environ["ARCANA_CORPUS_CATALOG"] = f"{ROOT}/02_INVENTORY/catalog.jsonl"
+os.environ["ARCANA_DATASETS_DIR"] = f"{ROOT}/07_DATASETS"'''),
+    code('''!python -m arcana.harvest run --dir $ARCANA_HARVEST_DIR --topics 3 --max-pages 20 --upload drive_dir --drive-dir "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
+import shutil; shutil.copy2(f"{HARV}/state.sqlite", f"{DRIVE_HARV}/state.sqlite")  # checkpoint
+!python -m arcana.harvest status --dir $ARCANA_HARVEST_DIR'''),
+    md("Loop (deixe rodando; interrompa com ■ — o estado fica salvo a cada página)."),
+    code('''!python -m arcana.harvest loop --dir $ARCANA_HARVEST_DIR --interval 1800 --topics 3 --max-pages 20 --iterations 6 --upload drive_dir --drive-dir "/content/drive/MyDrive/ASTARON_RAW/02_WEB_HARVEST"
+import shutil; shutil.copy2(f"{HARV}/state.sqlite", f"{DRIVE_HARV}/state.sqlite")'''),
+]
+
+
 def main():
     out = Path(__file__).resolve().parents[1] / "notebooks"
     out.mkdir(exist_ok=True)
     for name, cells in [("00_diagnostico_colab.ipynb", N00), ("01_inventario_ocr_rag.ipynb", N01),
-                        ("02_treino_arcana_8b_qlora.ipynb", N02)]:
-        (out / name).write_text(json.dumps(nb(cells), ensure_ascii=False, indent=1), encoding="utf-8")
+                        ("02_treino_arcana_8b_qlora.ipynb", N02), ("03_web_harvester.ipynb", N03)]:
+        (out / name).write_text(json.dumps(nb(cells, gpu=name != "03_web_harvester.ipynb"), ensure_ascii=False,
+                                           indent=1), encoding="utf-8")
         print("wrote", out / name)
 
 
