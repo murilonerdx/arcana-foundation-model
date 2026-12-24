@@ -17,3 +17,12 @@
   Chandra 2 pages 2,175 with 269 containing Hebrew, 1 empty "( )". The bake-off (Latin-script reference pages) missed it.
 - Fix (d465a80): Chandra 2 redoes every Paddle page of a document that shows gaps or whose path names a
   Hebrew/sigil-heavy subject. 17,554 pages, ~6 h on A100. Lesson: bake-off sets must include non-Latin script pages.
+
+## E-PRIVACY-ASTRAL — private personal-readings folder was not flagged (2026-12-24, caught before any use)
+
+- The rule checked only a top-level `Astral/` prefix; the corpus has `Cursos/Astral/<person>/`. 29 files of
+  6 real people had `private=False`. Extraction and the Chandra re-OCR processed some of them on Colab
+  (owner's own Drive/runtime). They were NOT in the OCR bake-off, RAG index, datasets or any training:
+  12_RAG and 07_DATASETS were still empty when found.
+- Fix (c26addc): private at any depth; rag/datasets/reocr re-check the path; `pipeline run` corrects the
+  catalog (backup kept) and moves derived text to 00_ADMIN/private_quarantine (26 docs moved; nothing deleted).
