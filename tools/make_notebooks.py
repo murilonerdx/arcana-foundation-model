@@ -22,6 +22,8 @@ if not os.path.exists("/content/arcana"):
 else:
     subprocess.run(["git","-C","/content/arcana","pull","--ff-only"], check=False)
 sys.path.insert(0, "/content/arcana/src")
+os.environ["PYTHONPATH"] = "/content/arcana/src:" + os.environ.get("PYTHONPATH", "")
+os.environ["ROOT"] = ROOT
 os.chdir("/content/arcana")
 print("ok:", ROOT)'''
 
