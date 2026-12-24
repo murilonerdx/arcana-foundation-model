@@ -327,24 +327,26 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
         stats["pairs"] += 1
         stats[f"source:{src}"] = stats.get(f"source:{src}", 0) + 1
 
-    def full():
-        return stats["pairs"] >= max_pairs
+    share = {"until": max_pairs}
+
+    def full():  # each source gets an equal share of max_pairs, in the order given
+        return stats["pairs"] >= min(max_pairs, share["until"])
 
     try:
-        if "wellcome" in sources:
+        def run_wellcome():
             wp = WellcomePairs()
             for e in [e for e in cat if e.get("source") == "wellcome"]:
                 if full():
                     break
                 try:
                     for p in wp.pairs(f, e["url"], e.get("title", ""), e["license"], e.get("license_basis", ""),
-                                      min(max_pages_per_item, max_pairs - stats["pairs"]), sink):
+                                      max(0, min(max_pages_per_item, share["until"] - stats["pairs"])), sink):
                         sink.save(p); bump(p.source)
                 except BudgetExceeded:
                     raise
                 except Exception as ex:  # noqa: BLE001 — one bad item must not stop the run
                     stats["errors"] += 1; log(f"wellcome {e['url']}: {ex}")
-        if "archive" in sources:
+        def run_archive():
             ap = ArchivePairs()
             for e in [e for e in cat if e.get("source") == "archive"]:
                 if full():
@@ -352,13 +354,13 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
                 ident = e["url"].rstrip("/").rsplit("/", 1)[-1]
                 try:
                     for p in ap.pairs(f, ident, e.get("title", ""), e["license"], e.get("license_basis", ""),
-                                      min(max_pages_per_item, max_pairs - stats["pairs"]), sink):
+                                      max(0, min(max_pages_per_item, share["until"] - stats["pairs"])), sink):
                         sink.save(p); bump(p.source)
                 except BudgetExceeded:
                     raise
                 except Exception as ex:  # noqa: BLE001
                     stats["errors"] += 1; log(f"archive {ident}: {ex}")
-        if "wikisource" in sources:
+        def run_wikisource():
             ws = WikisourcePairs()
             works = [e["url"] for e in cat if e.get("source") == "wikisource"] + list(extra_wikisource or [])
             seen = set()
@@ -386,6 +388,11 @@ def harvest_pairs(root: Path, f: PoliteFetcher, sources: list[str], max_pairs: i
                     raise
                 except Exception as ex:  # noqa: BLE001
                     stats["errors"] += 1; log(f"wikisource {w}: {ex}")
+        runners = {"wikisource": run_wikisource, "archive": run_archive, "wellcome": run_wellcome}
+        order = [x for x in sources if x in runners]
+        for i, src in enumerate(order):
+            share["until"] = stats["pairs"] + max(1, (max_pairs - stats["pairs"]) // (len(order) - i))
+            runners[src]()
     except BudgetExceeded as ex:
         stats["stopped"] = str(ex)
     return stats

@@ -98,7 +98,7 @@ def main(argv=None) -> int:
     wd.add_argument("--reason", required=True)
     pr = sub.add_parser("pairs", help="(page image, transcription) pairs for a future vision model; no training")
     common(pr)
-    pr.add_argument("--pair-sources", dest="pair_sources", default="wikisource,wellcome,archive")
+    pr.add_argument("--pair-sources", dest="pair_sources", default="wikisource,archive,wellcome")
     pr.add_argument("--max-pairs", dest="max_pairs", type=int, default=200)
     pr.add_argument("--max-pages-per-item", dest="max_pages_per_item", type=int, default=60)
     pr.add_argument("--work", action="append", default=[], help="extra Wikisource work URL (repeatable)")
