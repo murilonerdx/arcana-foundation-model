@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import os
 import shlex
 import subprocess
@@ -105,6 +106,35 @@ class P:
     # only the pages the post-OCR audit still flags. Bake-off: Chandra 2 best on scans (0.731 vocab hit,
     # 3.9 s/page on L4), PaddleOCR-VL near it (0.665) at 0.9 s/page.
     OCR_FAST, OCR_STRONG = "paddleocr_vl", "chandra2"
+
+    def enforce_privacy(self):
+        """Re-derive `private` from the path for every catalog entry and move derived text of private docs out of
+        the extracted-text folder, so no stage (RAG, datasets, SFT) can read it. Nothing is deleted."""
+        from .taxonomy import is_private
+        catp = Path(self.cat)
+        if catp.exists():
+            lines = [json.loads(l) for l in catp.open(encoding="utf-8") if l.strip()]
+            changed = [e for e in lines if is_private(e["rel_path"]) and not e.get("private")]
+            if changed:
+                shutil.copy(catp, catp.with_name(f"catalog.before_privacy_fix_{time.strftime('%Y%m%d%H%M%S')}.jsonl"))
+                for e in changed:
+                    e["private"] = True
+                catp.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in lines), encoding="utf-8")
+                print(f"privacy: {len(changed)} catalog entries now private", flush=True)
+        q = Path(self.root, "00_ADMIN", "private_quarantine")
+        moved = 0
+        for f in Path(self.ext_dir).glob("*.jsonl"):
+            try:
+                first = json.loads(f.open(encoding="utf-8").readline() or "{}")
+            except json.JSONDecodeError:
+                continue
+            if first.get("rel_path") and is_private(first["rel_path"]):
+                q.mkdir(parents=True, exist_ok=True)
+                for g in Path(self.ext_dir).glob(f.stem + ".*"):
+                    shutil.move(str(g), str(q / g.name))
+                moved += 1
+        if moved:
+            print(f"privacy: moved derived text of {moved} private documents to {q}", flush=True)
 
     def reocr(self):
         ocr = f'{PY} -m arcana.ocr2'
@@ -247,6 +277,7 @@ def main(argv=None) -> int:
         stages = STAGES[: STAGES.index(a.until) + 1]
     else:
         stages = STAGES
+    p.enforce_privacy()
     has_gpu = _cuda()
     for s in stages:
         st = p.state.get(s, {})

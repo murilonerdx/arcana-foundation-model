@@ -11,6 +11,7 @@ Dense embeddings (sentence-transformers, default intfloat/multilingual-e5-small)
 """
 from __future__ import annotations
 
+from .taxonomy import is_private
 import argparse
 import json
 import math
@@ -88,7 +89,7 @@ def build(args) -> int:
         for l in f.open(encoding="utf-8"):
             pages.append(json.loads(l))
     # private documents (personal readings of real people) never enter the index
-    pages = [p for p in pages if not cat.get(p["doc_id"], {}).get("private", True)]
+    pages = [p for p in pages if not cat.get(p["doc_id"], {}).get("private", True) and not is_private(p.get("rel_path", ""))]
     chunks = chunk_pages(pages)
     for c in chunks:
         e = cat.get(c["doc_id"], {})

@@ -360,6 +360,9 @@ def cmd_reocr(a) -> int:
         pages = [json.loads(l) for l in df.open(encoding="utf-8")]
         if not pages or not pages[0]["rel_path"].lower().endswith(".pdf"):
             continue
+        from .taxonomy import is_private
+        if is_private(pages[0]["rel_path"]):
+            continue  # personal readings of real people: never processed
         if a.retry_vlm:  # hybrid pass 2: redo the pages the fast VLM got wrong
             fast = [p for p in pages if p["method"] == f"vlm:{a.retry_vlm}"]
             # PaddleOCR-VL drops non-Latin script (0 Hebrew chars in 21.8k pages; leaves "( )" where letters were):

@@ -34,8 +34,9 @@ RULES: dict[str, list[str]] = {
 
 # paths/keywords that indicate personal documents of real people: never train / never publish
 PRIVATE_HINTS = ["mapa astral", "mapa natal", "meu mapa", "mapa vedico", "caminho (completo)", "programa de pratica"]
-# top-level folders (relative to corpus root) holding personal readings of real people
-PRIVATE_PREFIXES = ["astral/"]
+# folders holding personal readings of real people: private at ANY depth (the corpus has them under
+# "Cursos/Astral/<person>/"; a top-level-only check missed 29 files). "Viagem Astral" is books, not private.
+PRIVATE_DIRS = {"astral"}
 
 
 def _norm(s: str) -> str:
@@ -46,7 +47,7 @@ def _norm(s: str) -> str:
 
 def is_private(rel_path: str) -> bool:
     p = _norm(rel_path)
-    if any(p.strip().startswith(x) for x in PRIVATE_PREFIXES):
+    if any(part.strip() in PRIVATE_DIRS for part in p.strip().split("/")[:-1]):
         return True
     return any(_norm(h).strip() in p for h in PRIVATE_HINTS)
 

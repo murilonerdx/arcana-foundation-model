@@ -24,6 +24,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .rag import fold
+from .taxonomy import is_private
 
 SPLIT = {"train": 0.94, "val": 0.03, "test": 0.03}
 
@@ -66,7 +67,7 @@ def cmd_cpt(args) -> int:
     doc_split = {}
     for doc_id, pages in docs.items():
         e = cat.get(doc_id, {})
-        if e.get("private"):
+        if e.get("private") or is_private(pages[0].get("rel_path", "")):
             stats["skipped_private_docs"] += 1
             continue
         s = split_of(doc_id)
