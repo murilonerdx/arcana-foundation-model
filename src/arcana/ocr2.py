@@ -122,8 +122,8 @@ MODELS = {
     "rapidocr": {"id": "rapidocr (PP-OCR onnx, baseline)", "prompt": None, "max_len": 0},
     "chandra2": {"id": "datalab-to/chandra-ocr-2", "prompt": "OCR this image to markdown. Keep the original language and spelling exactly.", "max_len": 12288},
     "paddleocr_vl": {"id": "PaddlePaddle/PaddleOCR-VL", "prompt": "OCR:", "max_len": 8192},  # native vLLM impl; remote code clashes (no text_config)
-    "qwen3vl8b": {"id": "Qwen/Qwen3-VL-8B-Instruct", "prompt": None, "max_len": 12288},
-    "qwen25vl7b": {"id": "Qwen/Qwen2.5-VL-7B-Instruct", "prompt": None, "max_len": 8192},
+    "qwen3vl8b": {"id": "Qwen/Qwen3-VL-8B-Instruct", "prompt": None, "max_len": 6144},
+    "qwen25vl7b": {"id": "Qwen/Qwen2.5-VL-7B-Instruct", "prompt": None, "max_len": 6144},
 }
 
 
