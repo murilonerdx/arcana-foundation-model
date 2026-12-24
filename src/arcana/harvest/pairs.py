@@ -172,7 +172,7 @@ def backfill_meta(root: Path) -> int:
             m = json.loads(j.read_text(encoding="utf-8"))
         except ValueError:
             continue
-        if m.get("era") not in (None, "unknown"):
+        if "pair_id" not in m or m.get("era") not in (None, "unknown"):  # skips htr_*/SAMPLE_LOG.json
             continue
         year, src = m.get("year"), m.get("source")
         if not year and src in ("wellcome", "archive"):
@@ -617,6 +617,8 @@ def pairs_report(root: Path) -> dict:
         try:
             m = json.loads(j.read_text(encoding="utf-8"))
         except ValueError:
+            continue
+        if "pair_id" not in m:  # htr_*/SAMPLE_LOG.json
             continue
         src = m.get("source", j.parent.name)
         year = m.get("year") or (cat_year(m["pair_id"]) if src in ("wellcome", "archive") else None) \
