@@ -42,3 +42,10 @@ docs/              project status, architecture, decisions, registries, errors
 4. Run `notebooks/02_treino_arcana_8b_qlora.ipynb` with `SMOKE_TEST=True`, then the real run.
 
 Status and how to resume: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Covers the code and the ARCANA model weights released by the owner. Commercial use is allowed.
+Credit is required: keep the notice and cite "ARCANA by Astaron Eremita". The Qwen3-8B base keeps its Apache-2.0 license.
+Training data and documents are not part of this repository and are not licensed here.
+
