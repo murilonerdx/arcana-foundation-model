@@ -121,7 +121,7 @@ def cmd_audit(a) -> int:
 MODELS = {
     "rapidocr": {"id": "rapidocr (PP-OCR onnx, baseline)", "prompt": None, "max_len": 0},
     "chandra2": {"id": "datalab-to/chandra-ocr-2", "prompt": "OCR this image to markdown. Keep the original language and spelling exactly.", "max_len": 12288},
-    "paddleocr_vl": {"id": "PaddlePaddle/PaddleOCR-VL", "prompt": "OCR:", "max_len": 8192, "trust_remote_code": True},
+    "paddleocr_vl": {"id": "PaddlePaddle/PaddleOCR-VL", "prompt": "OCR:", "max_len": 8192},  # native vLLM impl; remote code clashes (no text_config)
     "qwen3vl8b": {"id": "Qwen/Qwen3-VL-8B-Instruct", "prompt": None, "max_len": 12288},
     "qwen25vl7b": {"id": "Qwen/Qwen2.5-VL-7B-Instruct", "prompt": None, "max_len": 8192},
 }
@@ -145,6 +145,7 @@ def clean_markup(t: str) -> str:
     t = re.sub(r"</?(?:div|span|p|br|table|tr|td|th|thead|tbody|section|header|footer|figure)[^>]*>", "\n", t)
     t = re.sub(r"<img[^>]*>", "", t)
     t = re.sub(r"^```\w*|```$", "", t, flags=re.M)
+    t = re.sub(r"</?(?:h[1-6]|b|i|u|em|strong|sup|sub|small|li|ul|ol|blockquote|math|a)\b[^>]*>", "", t, flags=re.I)
     t = re.sub(r"^#{1,6}\s*", "", t, flags=re.M)
     t = re.sub(r"\*\*|__", "", t)
     t = re.sub(r"\n{3,}", "\n\n", t)
