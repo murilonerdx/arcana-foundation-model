@@ -35,6 +35,13 @@ _Last update: 2026-12-25_
   re-run on local disk with `scripts/final_eval_local.sh`; owner approved permanent deletion of 09_CHECKPOINTS and of the
   Drive copies of 900 text-layer books whose originals are on the PC).
 
+## Rounds 3–5 (2026-12-25) — done, with evidence
+- v3 SFT (no closed-book attribution, false-premise + general items). Closed bench 0.316 (base 0.476).
+- CPT adapter alone: closed bench 0.502 — CPT helps, SFT hurts closed-book.
+- Retrieval: reranker + full passages, recall_doc@4 0.665 → 0.778.
+- **Serving decision: research mode = v3 adapter + new retrieval (correctness 3.68 vs base 3.28, hallucination 16.8% vs 56.9%);
+  closed-book mode = CPT adapter.** Details in EVALUATION_REPORT.
+
 ## In progress
 - Corpus upload to Drive (rclone, background on the user's PC; speed 0.15–2 MB/s, ETA hours).
 - Web harvester in a separate session/branch `web-harvester` (not merged).

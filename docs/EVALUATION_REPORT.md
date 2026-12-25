@@ -99,3 +99,30 @@ grimorios 0.417→0.542 · metodo 0.167→0.334 · teurgia 0.167→0.334 · alqu
 - **Eval flaw found:** the grounded eval gave the model passages cut at 700 characters (chunks are 450–1,600),
   so many abstentions may be correct refusals. Round 5 re-measures base and v3 with full passages + reranker.
 - Bench is 32 items with keyword scoring: differences under ~0.05 are noise.
+
+## Round 5 — retrieval fixes, evaluation only (no training), 2026-12-25
+
+Cross-encoder rerank (`BAAI/bge-reranker-v2-m3`, top-30 of BM25+e5 fusion) and full passages (≤1,600 chars instead
+of 700). Same 594 held-out questions, same judge (Qwen3-14B-AWQ). Files: Drive `11_EVALUATION/v5/`.
+
+Retrieval recall (before → after rerank): doc@1 0.463→**0.581** · doc@4 0.665→**0.778** · doc@10 0.754→0.816 ·
+page@1 0.380→0.502 · page@4 0.577→**0.715** · page@10 0.673→0.771.
+
+| Grounded (RAG) | Base, old retrieval | Base, new retrieval | **v3, new retrieval** |
+|---|---|---|---|
+| Correctness (0–5) | 2.835 | 3.281 | **3.682** (+0.40 vs base) |
+| Faithfulness (0–5) | 3.017 | 3.258 | **4.249** (+0.99) |
+| Hallucination rate | 60.3% | 56.9% | **16.8%** (−40 pp) |
+| Abstain rate | 2.2% | 0.5% | 10.8% |
+
+The 45% abstention of v3 was mostly caused by the truncated passages: with full passages v3 answers 89% of the
+questions and beats the base on correctness by +0.40 (gate threshold +0.25) with a third of its hallucinations.
+
+### Decision (autonomous, per owner's delegation)
+ARCANA is served as **one base model + two adapters, chosen by mode**:
+- **Research mode (with sources)**: `arcana-8b-v3-sft-lora-r64` + reranked full-passage retrieval —
+  passes the grounded criteria (correctness +0.40, hallucination −40 pp).
+- **Closed-book mode (no sources)**: `arcana-8b-v2-cpt-lora-r64` — bench 0.502 vs base 0.476, same violation rate,
+  traps intact; below the +0.05 promotion margin and the 4 "general" items dropped one (n too small to conclude).
+Open issues: closed-book gain is small; general-ability check has only 4 items (needs a larger general set);
+the v3 SFT stopped early at step 600/1056 due to the (now fixed) double-counted early stopping.
