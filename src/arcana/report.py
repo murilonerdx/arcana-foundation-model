@@ -93,7 +93,9 @@ def pick_serving(lb: dict) -> dict:
     """Serving rule (by the numbers): research mode = lowest hallucination among judged models (raw or verified,
     correctness >= 3.5); closed-book = best bench v2 mean among ARCANA models with violations <= the base."""
     out = dict(lb.get("serving", {}))
-    ours = {k for k, m in lb.get("models", {}).items() if m.get("kind") in ("cpt", "sft")}
+    # only models whose weights still exist: an adapter marked "lost" can never be served
+    ours = {k for k, m in lb.get("models", {}).items() if m.get("kind") in ("cpt", "sft")
+            and not str(m.get("adapter", "")).startswith("lost")}
     cands = []
     for sec in ("grounded", "grounded_verified"):
         for lab, v in lb.get(sec, {}).items():
