@@ -71,7 +71,7 @@ def build_datasets(cfg: dict, tok):
 def train(cfg: dict, smoke: int = 0) -> dict:
     import torch
     import unsloth  # noqa: F401  (must be imported before transformers/trl)
-    from transformers import EarlyStoppingCallback, TrainerCallback
+    from transformers import TrainerCallback
     from unsloth import FastLanguageModel, UnslothTrainer, UnslothTrainingArguments, is_bfloat16_supported
 
     for k in ("ckpt_dir", "run_dir", "model_dir"):
@@ -125,9 +125,29 @@ def train(cfg: dict, smoke: int = 0) -> dict:
                 metrics_f.write(json.dumps({"step": state.global_step, "t": round(time.time()), **logs}) + "\n")
                 metrics_f.flush()
 
+    class Patience(TrainerCallback):
+        """Early stopping on eval_loss. Not transformers' EarlyStoppingCallback: that one is an ExportableState and
+        Unsloth's training loop rebuilds TrainerState without it, so the first checkpoint save raised
+        KeyError: 'EarlyStoppingCallback' (2026-12-25, transformers 5.18 + unsloth 2026.12.16)."""
+        def __init__(self, patience):
+            self.patience, self.best, self.bad = patience, None, 0
+
+        def on_evaluate(self, a, state, control, metrics=None, **kw):
+            v = (metrics or {}).get("eval_loss")
+            if v is None:
+                return
+            if self.best is None or v < self.best - 1e-4:
+                self.best, self.bad = v, 0
+            else:
+                self.bad += 1
+                if self.bad >= self.patience:
+                    print(f"early stop: eval_loss did not improve for {self.bad} evals (best {self.best:.4f})",
+                          flush=True)
+                    control.should_training_stop = True
+
     cbs = [Log()]
     if va is not None and not smoke and cfg["early_stopping_patience"]:
-        cbs.append(EarlyStoppingCallback(early_stopping_patience=cfg["early_stopping_patience"]))
+        cbs.append(Patience(cfg["early_stopping_patience"]))
     trainer = UnslothTrainer(model=model, tokenizer=tok, train_dataset=tr, eval_dataset=va if not smoke else None,
                              args=args, callbacks=cbs, **trainer_kw)
     if cfg["stage"] == "sft":  # loss only on assistant answers
@@ -136,10 +156,20 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         trainer = train_on_responses_only(trainer, instruction_part="<|im_start|>user\n",
                                           response_part="<|im_start|>assistant\n")
 
-    resume = bool(glob.glob(f"{cfg['ckpt_dir']}/checkpoint-*")) and not smoke
+    # resume only from complete checkpoints; a save interrupted mid-way leaves a folder without trainer_state.json
+    # (moved aside, never deleted)
+    resume = None
+    if not smoke:
+        for d in sorted((x for x in glob.glob(f"{cfg['ckpt_dir']}/checkpoint-*") if x.rsplit("-", 1)[1].isdigit()),
+                       key=lambda x: int(x.rsplit("-", 1)[1])):
+            if Path(d, "trainer_state.json").exists():
+                resume = d
+            else:
+                Path(d).rename(f"{d}_incomplete_{int(time.time())}")
+                print(f"moved incomplete checkpoint aside: {d}", flush=True)
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    out = trainer.train(resume_from_checkpoint=resume or None)
+    out = trainer.train(resume_from_checkpoint=resume)
     dt = time.time() - t0
     ev = trainer.evaluate() if (va is not None and not smoke) else {}
     steps = out.global_step
