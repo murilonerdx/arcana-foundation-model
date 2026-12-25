@@ -15,6 +15,10 @@ BENCH=benchmarks/arcana_bench_v2.jsonl
 GT=$DS/grounded_test_v1/grounded_test.jsonl
 M=$N/10_MODELS
 mkdir -p "$EV"
+# Drive writes fail SILENTLY when the quota is full (files stay in the VM cache and are lost with the VM):
+# refuse to start without room for datasets + two adapters (~2.5 GB).
+FREE_MB=$(df -m /content/drive | awk 'NR==2{print $4}')
+if [ "${FREE_MB:-0}" -lt 2500 ]; then echo "DRIVE_FULL: only ${FREE_MB} MB free on Google Drive; free space first"; exit 3; fi
 # RAG index: the last full copy lived on the deleted runtime's local disk (Drive copy was incomplete when
 # Drive was full). Rebuild (BM25 on CPU + e5 dense on GPU, deterministic) and persist a copy to Drive.
 if [ ! -f "$RAG/index_meta.json" ]; then
@@ -27,7 +31,14 @@ if [ ! -f "$RAG/index_meta.json" ]; then
     cp "$RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$N/12_RAG/"
   fi
 fi
-bench() { [ -f "$EV/$1_bench_v2.json" ] || python3 -m arcana.evalv2 bench --model "$2" --bench $BENCH --out "$EV/$1_bench_v2.json" --label $1; }
+bench() {
+  [ -f "$EV/$1_bench_v2.json" ] && return 0
+  case "$2" in /*) [ -f "$2/adapter_config.json" ] || { echo "SKIP bench $1: no adapter at $2"; return 0; } ;; esac
+  python3 -m arcana.evalv2 bench --model "$2" --bench $BENCH --out "$EV/$1_bench_v2.json" --label $1
+}
+# copy to Drive and verify the bytes really landed (size check)
+persist() { mkdir -p "$2" && cp -r "$1" "$2/" && [ "$(du -sb "$1" | cut -f1)" = "$(du -sb "$2/$(basename "$1")" | cut -f1)" ] \
+  || { echo "PERSIST_FAILED: $1 -> $2"; exit 4; }; }
 
 # 1. baselines on the larger bench (cheap: ~5 min each)
 bench base unsloth/Qwen3-8B

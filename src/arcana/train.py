@@ -217,9 +217,10 @@ def train(cfg: dict, smoke: int = 0) -> dict:
     Path(cfg["run_dir"], "smoke.json" if smoke else "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     if not smoke:
         # the delivered adapter is the one with the lowest eval_loss: the end of training, or the best
-        # checkpoint if training went past it (overfitting). The last state is always kept as lora_last.
-        model.save_pretrained(f"{cfg['model_dir']}/lora_last")
-        tok.save_pretrained(f"{cfg['model_dir']}/lora_last")
+        # checkpoint if training went past it (overfitting). The last state is kept as lora_last next to
+        # the checkpoints (local disk when ckpt_dir is local): Drive space is kept for the delivered adapter.
+        model.save_pretrained(f"{cfg['ckpt_dir']}/lora_last")
+        tok.save_pretrained(f"{cfg['ckpt_dir']}/lora_last")
         final_v = ev.get("eval_loss")
         if eval_cb.best is not None and final_v is not None and eval_cb.best[0] < final_v:
             import shutil
