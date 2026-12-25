@@ -238,6 +238,17 @@ def _cuda() -> bool:
         return False
 
 
+def ensure_train_deps():
+    """Training/eval stages need unsloth + trl; a fresh Colab runtime has neither (only vLLM). Install once.
+    Measured 2026-12-25: unsloth 2026.12.16 keeps torch 2.14, moves transformers 5.24 -> 5.18; vLLM still imports."""
+    import importlib.util
+    missing = [m for m in ("unsloth", "trl", "bitsandbytes") if importlib.util.find_spec(m) is None]
+    if missing:
+        print(f"installing training deps: {missing}", flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "unsloth", "unsloth_zoo", "trl", "bitsandbytes"],
+                       check=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
@@ -278,6 +289,7 @@ def main(argv=None) -> int:
     else:
         stages = STAGES
     p.enforce_privacy()
+    ensure_train_deps()
     has_gpu = _cuda()
     for s in stages:
         st = p.state.get(s, {})
