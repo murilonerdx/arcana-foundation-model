@@ -12,6 +12,13 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD/src:${PYTHONPATH:-}"
 REPORT="${1:-}"
 ROUND=""
+# start from the latest main so the push is a fast-forward (generated files are rebuilt below)
+if [ -n "${GH_TOKEN:-}" ]; then
+  git pull -q --ff-only "https://x-access-token:${GH_TOKEN}@github.com/murilonerdx/arcana-foundation-model.git" main 2>&1 \
+    | sed "s/$GH_TOKEN/***/g" || echo "GitHub: pull skipped"
+else
+  git pull -q --ff-only || echo "GitHub: pull skipped"
+fi
 if [ -n "$REPORT" ]; then
   python3 -m arcana.report merge --report "$REPORT" --leaderboard results/leaderboard.json
   ROUND=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('round',''))" "$REPORT")
