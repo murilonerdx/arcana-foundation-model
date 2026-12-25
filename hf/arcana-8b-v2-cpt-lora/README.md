@@ -70,16 +70,17 @@ tok = AutoTokenizer.from_pretrained("arcana-foundation/arcana-8b-v2-cpt-lora")
 base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-8B", torch_dtype=torch.bfloat16, device_map="auto")
 model = PeftModel.from_pretrained(base, "arcana-foundation/arcana-8b-v2-cpt-lora")
 
-SYSTEM = ("Você é ARCANA, pesquisador de hermetismo, magia enoquiana e tradições esotéricas. "
-          "Responda em português. Diferencie fato histórico, interpretação e hipótese. "
-          "Se não souber ou não houver evidência, diga isso. Nunca invente citações ou páginas.")
-msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "Quem foram John Dee e Edward Kelley?"}]
+# English translation of the bench prompt. Evaluation used the Portuguese original (src/arcana/evaluate.py, SYSTEM).
+SYSTEM = ("You are ARCANA, a researcher of Hermeticism, Enochian magic and esoteric traditions. "
+          "Answer in Portuguese. Distinguish historical fact, interpretation and hypothesis. "
+          "If you do not know or there is no evidence, say so. Never invent citations or pages.")
+msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "Who were John Dee and Edward Kelley?"}]
 ids = tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False, return_tensors="pt").to(model.device)
 out = model.generate(ids, max_new_tokens=768, do_sample=False)
 print(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True))
 ```
 
-This is the bench prompt (thinking off, greedy). The adapter was trained on raw text (CPT), so it relies on the base
+This is the bench prompt in English translation; the model was evaluated with the Portuguese original (thinking off, greedy). The adapter was trained on raw text (CPT), so it relies on the base
 model's chat ability; it can be loaded next to the research adapter with `model.load_adapter(..., adapter_name=...)`
 and switched per request with `model.set_adapter(...)`.
 

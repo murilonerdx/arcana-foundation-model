@@ -5,9 +5,10 @@ colorFrom: yellow
 colorTo: gray
 sdk: static
 pinned: false
+short_description: Research models for Western esotericism on Qwen3-8B
 ---
 
-![ARCANA — research models for Western esotericism](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/banner.png)
+![ARCANA — research models for Western esotericism](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/banner_en.png)
 
 # ARCANA Foundation
 
@@ -35,7 +36,9 @@ answer with citations. Answers are in Portuguese; sources are in Portuguese, Eng
 
 ## 📊 Benchmark
 
-![ARCANA-8B benchmark: closed-book bench, grounded RAG scores and hallucination rate](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/arcana_benchmark.png)
+![ARCANA closed-book knowledge: bench score of each model](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/closed_book_en.png)
+
+![ARCANA research mode with sources: correctness, faithfulness and hallucination-free answers vs base](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/research_mode_en.png)
 
 All numbers below were measured on a Colab A100 (December 2026). Two evaluations:
 - **Bench (closed-book)** = `arcana_bench_v1`: 32 items, scored by keyword-group coverage with checks for forbidden claims.

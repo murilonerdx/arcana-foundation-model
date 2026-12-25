@@ -76,21 +76,23 @@ model = PeftModel.from_pretrained(base, "arcana-foundation/arcana-8b-v3-sft-lora
 model.load_adapter("arcana-foundation/arcana-8b-v2-cpt-lora", adapter_name="closed")
 model.set_adapter("research")
 
-SYSTEM_RAG = ("Você é ARCANA, pesquisador de tradições esotéricas (hermetismo, alquimia, teurgia, magia cerimonial, "
-              "Cabala, Golden Dawn, sistema enoquiano). Responda em português usando SOMENTE as fontes fornecidas, "
-              "cite-as como [n] e distinga fato histórico, doutrina da tradição e interpretação. "
-              "Se as fontes não bastarem, diga isso claramente.")
-passages = [("Título da fonte", 12, "texto da passagem recuperada ...")]
+# English translation of the training prompt. The adapter was trained and evaluated with the Portuguese original
+# (see src/arcana/sftgen.py, SYSTEM_RAG); for best results use that original text and its labels.
+SYSTEM_RAG = ("You are ARCANA, a researcher of esoteric traditions (Hermeticism, alchemy, theurgy, ceremonial magic, "
+              "Qabalah, Golden Dawn, the Enochian system). Answer in Portuguese using ONLY the sources provided, "
+              "cite them as [n] and distinguish historical fact, doctrine of the tradition and interpretation. "
+              "If the sources are not enough, say so clearly.")
+passages = [("Source title", 12, "text of the retrieved passage ...")]
 src = "\n\n".join(f"[{i+1}] {t}, p. {p}\n{x}" for i, (t, p, x) in enumerate(passages))
 msgs = [{"role": "system", "content": SYSTEM_RAG},
-        {"role": "user", "content": f"Fontes:\n{src}\n\nPergunta: O que a fonte diz sobre ...?"}]
+        {"role": "user", "content": f"Sources:\n{src}\n\nQuestion: What does the source say about ...?"}]
 ids = tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False, return_tensors="pt").to(model.device)
 out = model.generate(ids, max_new_tokens=768, do_sample=False)
 print(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True))
 ```
 
-This is the prompt format used in training and evaluation (`Fontes:` block with `[n] title, p. page`, then `Pergunta:`),
-thinking mode off, greedy decoding. Retrieval code: `src/arcana/rag.py` in the project repository.
+This is the prompt format used in training and evaluation (a sources block with `[n] title, p. page`, then the question),
+shown here in English translation; the model was trained with the Portuguese prompt. Thinking mode off, greedy decoding. Retrieval code: `src/arcana/rag.py` in the project repository.
 
 ## Limitations
 
