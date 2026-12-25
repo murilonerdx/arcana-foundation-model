@@ -10,7 +10,9 @@ Owner priorities (2026-12-25), in order. Every phase is measured on the same ben
 
 ## 1. Less hallucination, more quality, more data and precision (ARCANA-8B) — in progress
 - Round 6: bench v2 (149 items), CPT second pass on clean pages only, SFT over 15k chunks (was 6k).
-- Next levers if round 6 is not enough: abstain/false-premise data per tradition, citation-checked answers,
+- Continuous improvement: one lever per round, measured on bench v2 + grounded test. Move to 14B only when
+  8B plateaus (two consecutive rounds without a significant gain on either benchmark).
+- Next levers after round 6: abstain/false-premise data per tradition, citation-checked answers,
   re-OCR of the 2.7k garbage/empty pages, larger grounded test set, human review of the bench.
 
 ## 2. Qwen3-14B — prepared (`configs/14b/`, `docs/SPECIALISTS_AND_14B.md`)
