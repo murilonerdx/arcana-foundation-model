@@ -13,6 +13,8 @@ Owner priorities (2026-12-25), in order. Every phase is measured on the same ben
   answer verifier, **market comparison** (same bench on well-known open models).
 - Rounds 7, 8 and more: one lever per round, measured on bench v2 + grounded test + market comparison. The 8B
   stays the focus until it is clearly excellent (owner's bar), not merely until it stops improving.
+- **Ritual builder** (`docs/RITUAL_BUILDER.md`): complete, source-faithful rituals step by step (altar layout,
+  implements, signs, invocations, closing), with structured ritual data, a ritual benchmark and a verifier.
 - Next levers: table-to-sentence conversion of correspondence tables (777, Sepher Sephiroth), structured lists
   (72 Shem angels, Olympic spirits, Goetia, Enochian Calls), per-tradition false-premise/abstain data,
   citation-checked answers, re-OCR of the garbage/empty pages, larger grounded test set, human review of the bench.
