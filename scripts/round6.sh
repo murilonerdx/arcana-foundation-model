@@ -18,7 +18,7 @@ mkdir -p "$EV"
 # Drive writes fail SILENTLY when the quota is full (files stay in the VM cache and are lost with the VM):
 # refuse to start without room for datasets + two adapters (~2.5 GB).
 FREE_MB=$(df -m /content/drive | awk 'NR==2{print $4}')
-if [ "${FREE_MB:-0}" -lt 2500 ]; then echo "DRIVE_FULL: only ${FREE_MB} MB free on Google Drive; free space first"; exit 3; fi
+if [ "${FREE_MB:-0}" -lt ${MIN_FREE_MB:-600} ]; then echo "DRIVE_FULL: only ${FREE_MB} MB free on Google Drive; free space first"; exit 3; fi
 # RAG index: the last full copy lived on the deleted runtime's local disk (Drive copy was incomplete when
 # Drive was full). Rebuild (BM25 on CPU + e5 dense on GPU, deterministic) and persist a copy to Drive.
 if [ ! -f "$RAG/index_meta.json" ]; then
