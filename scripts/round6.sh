@@ -55,12 +55,14 @@ bench cpt_v3 $M/arcana-8b-v3-cpt-lora-r64/lora
 
 # 3. SFT data over 15k chunks (first 6k reuse the cached teacher generations) + SFT
 mkdir -p "$DS/sft_v4"
-[ -f "$DS/sft_v4/gen_cache.jsonl" ] || cp "$DS/sft_v3/gen_cache.jsonl" "$DS/sft_v4/gen_cache.jsonl"
-[ -f "$DS/sft_v4/false_cache.jsonl" ] || cp "$DS/sft_v3/false_cache.jsonl" "$DS/sft_v4/false_cache.jsonl"
-[ -f "$DS/sft_v4/general_cache.jsonl" ] || cp "$DS/sft_v3/general_cache.jsonl" "$DS/sft_v4/general_cache.jsonl"
+[ -f "$DS/sft_v4/gen_cache.jsonl" ] || [ ! -f "$DS/sft_v3/gen_cache.jsonl" ] || cp "$DS/sft_v3/gen_cache.jsonl" "$DS/sft_v4/gen_cache.jsonl"
+[ -f "$DS/sft_v4/false_cache.jsonl" ] || [ ! -f "$DS/sft_v3/false_cache.jsonl" ] || cp "$DS/sft_v3/false_cache.jsonl" "$DS/sft_v4/false_cache.jsonl"
+[ -f "$DS/sft_v4/general_cache.jsonl" ] || [ ! -f "$DS/sft_v3/general_cache.jsonl" ] || cp "$DS/sft_v3/general_cache.jsonl" "$DS/sft_v4/general_cache.jsonl"
 [ -f "$DS/sft_v4/manifest.json" ] || python3 -m arcana.sftgen --rag "$RAG" --out "$DS" --teacher $TEACHER --judge \
     --version sft_v4 --split train --n-chunks 15000 --filter-questions --closed-no-attribution --p-false 0.15 --general 1500
-cp "$DS/sft_v3_val/val.jsonl" "$DS/sft_v4/val.jsonl"
+# sft_v3 caches/val were lost when the Drive filled (round 5): regenerate, fall back to the v2 validation set
+for v in sft_v3_val sft_v2_val; do [ -f "$DS/$v/val.jsonl" ] && { cp "$DS/$v/val.jsonl" "$DS/sft_v4/val.jsonl"; echo "sft_v4 val from $v"; break; }; done
+[ -f "$DS/sft_v4/val.jsonl" ] || { echo "NO_VAL_SET"; exit 4; }
 python3 - "$DS/sft_v4/train.jsonl" <<'PY'
 import json, sys, collections
 c = collections.Counter(json.loads(l)["kind"] for l in open(sys.argv[1], encoding="utf-8"))
