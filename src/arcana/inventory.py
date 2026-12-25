@@ -18,7 +18,7 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .taxonomy import classify, is_private
+from .taxonomy import classify, is_private, is_ritual_template
 from .textutil import guess_language, jaccard, normalize_title, quality_score, shingles
 
 DOC_EXT = {"pdf", "epub", "docx", "doc", "txt", "md", "html", "htm", "xml", "csv", "xlsx", "rtf", "odt"}
@@ -124,7 +124,8 @@ def build_entry(root: Path, path: Path) -> dict:
         "size_bytes": st.st_size, "mtime": int(st.st_mtime),
         "sha256": None, "pages": None, "language": "unk",
         "title": None, "author": None, "year": None, "publisher": None,
-        "categories": [], "private": is_private(rel),
+        "categories": [], "private": is_private(rel),  # stays True for Astral/Rituais: opt-in happens at use time
+        "ritual_template": is_ritual_template(rel),
         "has_text_layer": None, "needs_ocr": None, "chars_per_page": None,
         "sample_chars": 0, "text_quality": None,
         "status": "cataloged", "errors": [],
@@ -228,7 +229,7 @@ def main(argv=None) -> int:
     (out / "duplicates.json").write_text(json.dumps(dups, ensure_ascii=False, indent=1), encoding="utf-8")
 
     cols = ["rel_path", "ext", "kind", "size_bytes", "pages", "language", "title", "author", "year",
-            "categories", "private", "has_text_layer", "needs_ocr", "chars_per_page", "text_quality",
+            "categories", "private", "ritual_template", "has_text_layer", "needs_ocr", "chars_per_page", "text_quality",
             "status", "errors", "sha256"]
     with (out / "catalog.csv").open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")

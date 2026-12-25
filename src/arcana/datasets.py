@@ -24,7 +24,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .rag import fold
-from .taxonomy import is_private
+from .taxonomy import excluded, is_ritual_template
 
 SPLIT = {"train": 0.94, "val": 0.03, "test": 0.03}
 
@@ -89,9 +89,17 @@ def cmd_cpt(args) -> int:
     doc_split = {}
     for doc_id, pages in docs.items():
         e = cat.get(doc_id, {})
-        if e.get("private") or is_private(pages[0].get("rel_path", "")):
+        rel = pages[0].get("rel_path", "")
+        if excluded(rel, e.get("private"), args.allow_ritual_templates):
             stats["skipped_private_docs"] += 1
             continue
+        if is_ritual_template(rel):
+            # opt-in folder: only name-scrubbed pages (arcana.ritual_templates scrub) may enter; tagged so they can
+            # be dropped by `license` before any release
+            if not all(p.get("names_scrubbed") for p in pages):
+                stats["skipped_unscrubbed_ritual_template"] += 1
+                continue
+            e = {**e, "license": "private_ritual_template", "source": "ritual_template"}
         s = "train" if holdout else split_of(doc_id)
         doc_split[doc_id] = s
         held, held_pages = [], []
@@ -250,6 +258,8 @@ def main(argv=None) -> int:
     c.add_argument("--force", action="store_true")
     c.add_argument("--holdout-from", default="", help="eval jsonl(s) with gold_doc/gold_page: hold out only those pages")
     c.add_argument("--exclude-verdicts", default="", help="OCR-audit verdicts to drop, e.g. garbage,empty")
+    c.add_argument("--allow-ritual-templates", action="store_true",
+                   help="admit name-scrubbed pages of the private Astral/Rituais folder (default: excluded)")
     s = sub.add_parser("sft")
     s.add_argument("--rag", default="data/rag")
     s.add_argument("--out", default="data/datasets")

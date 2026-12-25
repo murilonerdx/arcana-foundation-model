@@ -263,6 +263,8 @@ def run(args) -> int:
     rnd = random.Random(args.seed)
     chunks = [json.loads(l) for l in (Path(args.rag) / "chunks.jsonl").open(encoding="utf-8")]
     chunks = [c for c in chunks if not c.get("private")]
+    if not args.allow_ritual_templates:  # private Astral/Rituais templates: opt-in only
+        chunks = [c for c in chunks if not c.get("ritual_template")]
     sel = select_chunks(chunks, args.split, args.n_chunks, args.per_doc, args.seed)
     print(f"selected {len(sel)} chunks from split={args.split}", flush=True)
 
@@ -498,6 +500,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--version", required=True)
     ap.add_argument("--split", default="train", choices=["train", "val", "test"])
+    ap.add_argument("--allow-ritual-templates", action="store_true",
+                    help="use chunks from the private (name-scrubbed) Astral/Rituais templates (default: excluded)")
     ap.add_argument("--teacher", default="Qwen/Qwen3-14B-AWQ")
     ap.add_argument("--backend", default="auto", choices=["auto", "vllm", "hf", "mock"])
     ap.add_argument("--max-model-len", type=int, default=4096)

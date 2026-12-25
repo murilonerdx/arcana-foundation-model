@@ -45,11 +45,41 @@ def _norm(s: str) -> str:
     return " " + s.lower().replace("\\", "/") + " "
 
 
-def is_private(rel_path: str) -> bool:
+# The ONE sub-folder of a private folder the owner allowed (2026-12-25) as ritual-STRUCTURE reference
+# ("Astral/Rituais"), on the condition that no person's name is kept. It stays private by default: it is only
+# usable when a caller opts in explicitly (`allow_ritual_templates=True` / CLI `--allow-ritual-templates`), and
+# then only as anonymized templates (arcana.ritual_templates), never in git or in any public dataset.
+RITUAL_TEMPLATE_DIR = ("astral", "rituais")
+
+
+def _dirs(rel_path: str) -> list[str]:
+    return [part.strip() for part in _norm(rel_path).strip().split("/")[:-1]]
+
+
+def is_ritual_template(rel_path: str) -> bool:
+    """True for files under an `Astral/Rituais/` folder (any depth, sub-folders included)."""
+    d = _dirs(rel_path)
+    a, b = RITUAL_TEMPLATE_DIR
+    return any(d[i] == a and d[i + 1] == b for i in range(len(d) - 1))
+
+
+def is_private(rel_path: str, allow_ritual_templates: bool = False) -> bool:
+    """Personal documents of real people. Default: everything under any `Astral/` folder is private.
+    With allow_ritual_templates=True the `Astral/Rituais/` folder is NOT private (a file there whose name looks
+    like a personal reading, e.g. 'mapa natal', still is)."""
     p = _norm(rel_path)
-    if any(part.strip() in PRIVATE_DIRS for part in p.strip().split("/")[:-1]):
-        return True
+    if not (allow_ritual_templates and is_ritual_template(rel_path)):
+        if any(part in PRIVATE_DIRS for part in _dirs(rel_path)):
+            return True
     return any(_norm(h).strip() in p for h in PRIVATE_HINTS)
+
+
+def excluded(rel_path: str, catalog_private: bool = False, allow_ritual_templates: bool = False) -> bool:
+    """Single gate for every consumer (extract, datasets, rag, sftgen). The catalog keeps `private=True` for the
+    ritual-template folder; only an explicit opt-in lifts it, and only for that folder."""
+    if allow_ritual_templates and is_ritual_template(rel_path):
+        return is_private(rel_path, allow_ritual_templates=True)
+    return bool(catalog_private) or is_private(rel_path)
 
 
 def classify(rel_path: str, text_sample: str = "") -> list[str]:
