@@ -131,12 +131,15 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         Unsloth's training loop rebuilds TrainerState without it, so the first checkpoint save raised
         KeyError: 'EarlyStoppingCallback' (2026-12-25, transformers 5.18 + unsloth 2026.12.16)."""
         def __init__(self, patience):
-            self.patience, self.best, self.bad = patience, None, 0
+            self.patience, self.best, self.bad, self.seen = patience, None, 0, set()
 
         def on_evaluate(self, a, state, control, metrics=None, **kw):
             v = (metrics or {}).get("eval_loss")
-            if v is None:
+            # one vote per step: the native periodic eval and EvalOnSave can both evaluate the same step
+            # (round 3 stopped at step 600 after a single worse eval, 2026-12-25)
+            if v is None or state.global_step in self.seen:
                 return
+            self.seen.add(state.global_step)
             if self.best is None or v < self.best - 1e-4:
                 self.best, self.bad = v, 0
             else:
