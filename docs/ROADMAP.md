@@ -17,10 +17,16 @@ Owner priorities (2026-12-25), in order. Every phase is measured on the same ben
   (72 Shem angels, Olympic spirits, Goetia, Enochian Calls), per-tradition false-premise/abstain data,
   citation-checked answers, re-OCR of the garbage/empty pages, larger grounded test set, human review of the bench.
 
-## 2. Specialist LoRA / QLoRA adapters on the final ARCANA-8B — prepared (`configs/specialists/`)
-- Built on top of the best 8B (CPT merged), one small adapter per tradition, chosen by a router.
-- Hermeticism/alchemy, astrology (large share of the collection), Enochian, Solomonic, Goetia, ceremonial ritual,
-  Qabalah/Golden Dawn, theurgy/Hekate; narrower ones later (Shem ha-Mephorash angels, Olympic spirits, Picatrix,
+## 2. ARCANA-8B as our own standalone model
+- When the 8B is excellent, the LoRA is merged into the Qwen3-8B weights: **ARCANA-8B**, one complete model
+  (bf16 safetensors) that no longer needs a separate adapter, plus quantized builds (GGUF Q4_K_M / Q5_K_M / Q8_0,
+  AWQ 4-bit), each re-run on the benchmarks before release.
+- This merged model is the base for everything after it.
+
+## 3. Specialist LoRA / QLoRA adapters on the final ARCANA-8B — prepared (`configs/specialists/`)
+- Built on top of the merged ARCANA-8B, one small adapter per tradition, chosen by a router.
+- Enochian, Goetia, Solomonic, ceremonial ritual, astrology (large share of the collection), tarot,
+  Hermeticism/alchemy, Qabalah/Golden Dawn, theurgy/Hekate; narrower ones later (Shem ha-Mephorash angels, Olympic spirits, Picatrix,
   Heptameron, Abramelin, ...).
 - LoRA (bf16 base) is the default on the A100; QLoRA (4-bit base) variants for smaller GPUs.
 - Per specialist: many generated questions and answer patterns from that tradition's books — ritual structure,
@@ -29,7 +35,7 @@ Owner priorities (2026-12-25), in order. Every phase is measured on the same ben
 - Structured reference data extracted from public-domain sources, used for training and as an exact-lookup tool.
 - Enochian pilot first; promotion rule: +0.05 on its own bench subset, no drop > 0.02 elsewhere.
 
-## 3. Qwen3-14B — last (`configs/14b/`, `docs/SPECIALISTS_AND_14B.md`)
+## 4. Qwen3-14B — last, when all of the above is ready (`configs/14b/`, `docs/SPECIALISTS_AND_14B.md`)
 - Same datasets and benchmarks (8B adapters do not transfer: different layer sizes), CPT → SFT, ~10–12 A100 h.
 - Release formats: full-precision merged weights (bf16 safetensors) and quantized builds for other machines
   (GGUF Q4_K_M / Q5_K_M / Q8_0 for llama.cpp/Ollama; AWQ 4-bit for vLLM). Each quantized build is re-run on
