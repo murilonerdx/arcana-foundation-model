@@ -25,7 +25,8 @@ Owner priorities (2026-12-25), in order. Every phase is measured on the same ben
   AWQ 4-bit), each re-run on the benchmarks before release.
 - This merged model is the base for everything after it.
 
-## 3. Specialist LoRA / QLoRA adapters on the final ARCANA-8B — prepared (`configs/specialists/`)
+## 3. Specialist LoRA / QLoRA adapters on the final ARCANA-8B
+- Full plan after round 8 (master + router, ritual specialists, astrology with a calculation engine): `docs/AFTER_ROUND_8.md`. — prepared (`configs/specialists/`)
 - Built on top of the merged ARCANA-8B, one small adapter per tradition, chosen by a router.
 - Enochian, Goetia, Solomonic, ceremonial ritual, astrology (large share of the collection), tarot,
   Hermeticism/alchemy, Qabalah/Golden Dawn, theurgy/Hekate; narrower ones later (Shem ha-Mephorash angels, Olympic spirits, Picatrix,
