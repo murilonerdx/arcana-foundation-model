@@ -107,8 +107,37 @@ def cmd_answer(a) -> int:
     return 0
 
 
+def bench_vllm(a) -> int:
+    """Same benchmark through vLLM (batched): for market comparison models (any chat model on the Hub, incl. AWQ).
+    Same system prompt, greedy decoding, 450 new tokens, reasoning blocks stripped before scoring."""
+    from vllm import LLM, SamplingParams
+
+    from .evaluate import SYSTEM, run_benchmark
+
+    items = [json.loads(l) for l in open(a.bench, encoding="utf-8") if l.strip()]
+    llm = LLM(model=a.model, max_model_len=4096, gpu_memory_utilization=0.88, enable_prefix_caching=True)
+    tok = llm.get_tokenizer()
+
+    def chat(q):
+        msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": q}]
+        try:
+            return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        except Exception:  # noqa: BLE001  (templates without a system role, e.g. some Gemma/Mistral)
+            return tok.apply_chat_template([{"role": "user", "content": SYSTEM + "\n\n" + q}], tokenize=False,
+                                           add_generation_prompt=True)
+
+    outs = llm.generate([chat(it["question"]) for it in items], SamplingParams(temperature=0.0, max_tokens=a.max_new),
+                        use_tqdm=True)
+    clean = lambda t: re.sub(r"<think>.*?</think>|^.*?</think>", "", t, flags=re.S).strip()  # noqa: E731
+    cache = {it["question"]: clean(o.outputs[0].text) for it, o in zip(items, outs)}
+    run_benchmark(lambda _s, q: cache[q], a.bench, a.out, label=a.label, meta={"model": a.model, "backend": "vllm"})
+    return 0
+
+
 def cmd_bench(a) -> int:
-    """Closed-book benchmark (bench v1) for a base model or LoRA adapter, greedy decoding."""
+    """Closed-book benchmark for a base model or LoRA adapter, greedy decoding."""
+    if getattr(a, "backend", "unsloth") == "vllm":
+        return bench_vllm(a)
     import unsloth  # noqa: F401
     from unsloth import FastLanguageModel
 
@@ -230,6 +259,8 @@ def main(argv=None) -> int:
     b.add_argument("--out", required=True)
     b.add_argument("--label", default="model")
     b.add_argument("--load-in-4bit", action="store_true")
+    b.add_argument("--backend", default="unsloth", choices=["unsloth", "vllm"])
+    b.add_argument("--max-new", type=int, default=450)
     g = sub.add_parser("gate")
     for k in ("base_bench", "new_bench", "base_grounded", "new_grounded"):
         g.add_argument(f"--{k.replace('_', '-')}", required=True)

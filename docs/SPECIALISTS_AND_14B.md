@@ -1,5 +1,8 @@
 # Specialist adapters and the move to 14B — PREPARED, NOT RUN
 
+> **Order (owner, 2026-12-25):** ARCANA-8B until excellent → specialist LoRA/QLoRA adapters on that 8B → Qwen3-14B last.
+
+
 Status (2026-12-25): configs and code prepared; nothing trained. Start only after round 6 results and owner go-ahead.
 
 ## 1. Moving to Qwen3-14B without redoing the work

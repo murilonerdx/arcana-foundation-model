@@ -14,5 +14,8 @@ Hard rules:
 - Never delete anything on Google Drive.
 - Documentation in English. Commit messages end with the attribution line the session gives you.
 
-Return: the merged changes (model, metric, value), the serving decision with its numbers, the commit hash,
+- Verify the market comparison is present (see the skill's "Market comparison check"); if not, run it on Colab
+  before publishing, or report exactly which models are missing and why.
+
+Return: ARCANA's rank vs the market models (numbers), the merged changes (model, metric, value), the serving decision with its numbers, the commit hash,
 whether GitHub and Hugging Face were updated, and anything you could not do (for example a missing HF_TOKEN).

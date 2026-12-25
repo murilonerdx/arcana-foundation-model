@@ -93,10 +93,11 @@ def pick_serving(lb: dict) -> dict:
     """Serving rule (by the numbers): research mode = lowest hallucination among judged models (raw or verified,
     correctness >= 3.5); closed-book = best bench v2 mean among ARCANA models with violations <= the base."""
     out = dict(lb.get("serving", {}))
+    ours = {k for k, m in lb.get("models", {}).items() if m.get("kind") in ("cpt", "sft")}
     cands = []
     for sec in ("grounded", "grounded_verified"):
         for lab, v in lb.get(sec, {}).items():
-            if lab.startswith("_") or lab == "base" or not isinstance(v, dict):
+            if lab not in ours or not isinstance(v, dict):
                 continue
             if (v.get("correctness") or 0) >= 3.5 and v.get("hallucination_rate") is not None:
                 cands.append((v["hallucination_rate"], -v["correctness"], lab + ("+verify" if sec == "grounded_verified" else "")))
@@ -104,7 +105,7 @@ def pick_serving(lb: dict) -> dict:
         out["research"] = min(cands)[2]
     b2 = {k: v for k, v in lb.get("bench_v2", {}).items() if not k.startswith("_") and isinstance(v, dict)}
     base_viol = (b2.get("base") or {}).get("violations", 1)
-    arc = [(v["mean"], k) for k, v in b2.items() if k != "base" and (v.get("violations") or 0) <= base_viol]
+    arc = [(v["mean"], k) for k, v in b2.items() if k in ours and (v.get("violations") or 0) <= base_viol]
     if arc:
         out["closed_book"] = max(arc)[1]
     return out

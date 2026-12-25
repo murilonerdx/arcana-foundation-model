@@ -40,6 +40,16 @@ Check the log for `PUBLISH_DONE` (or `PUBLISH_FAILED`), then `git pull` locally.
 7. Write the hand-written analysis (what changed, why, decision) into `docs/EVALUATION_REPORT.md` under a
    `## Round N` heading, outside the AUTO block, and commit.
 
+## Market comparison check (required before publishing)
+- Every round's report must include the market models of `scripts/bench_market.sh` on bench v2 (and Qwen3-14B /
+  Mistral Small in research mode). Look for `*_bench_v2.json` of `qwen3_14b`, `qwen3_32b`, `llama31_8b`,
+  `gemma3_12b`, `mistral_small_24b`, `phi4_14b` in the eval dir and `MARKET_DONE` / `MARKET_FAILED <label>` in the log.
+- Missing ones: run `bash scripts/bench_market.sh /content/eval_vN` on Colab (skips the ones done) and collect again.
+  A gated model (Llama, Gemma) failing with 401/403 means the owner must accept its license on the model page once:
+  report that, do not retry in a loop.
+- In the summary to the owner, state where ARCANA ranks against the market models, per benchmark and per tradition,
+  with the numbers. Never claim "better than X" unless the measured numbers show it.
+
 ## Serving rule (applied by `arcana.report merge`)
 - Research mode: lowest hallucination rate among judged ARCANA models (raw or + verifier) with correctness ≥ 3.5.
 - Closed-book: best bench v2 mean among ARCANA models with violations ≤ base.

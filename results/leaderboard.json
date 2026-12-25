@@ -51,6 +51,54 @@
    "round": 6,
    "adapter": "10_MODELS/arcana-8b-v4-sft-lora-r64/lora",
    "hf_repo": "arcana-8b-v4-sft-lora"
+  },
+  "qwen3_14b": {
+   "label": "Qwen3-14B",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "Qwen/Qwen3-14B"
+  },
+  "qwen3_32b": {
+   "label": "Qwen3-32B (AWQ)",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "Qwen/Qwen3-32B-AWQ"
+  },
+  "llama31_8b": {
+   "label": "Llama 3.1 8B Instruct",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "gemma3_12b": {
+   "label": "Gemma 3 12B",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "google/gemma-3-12b-it"
+  },
+  "mistral_small_24b": {
+   "label": "Mistral Small 3.2 24B",
+   "color": "#5c5c5c",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
+  },
+  "phi4_14b": {
+   "label": "Phi-4 14B",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 0,
+   "hf_id": "microsoft/phi-4"
   }
  },
  "bench_v1": {
@@ -142,5 +190,6 @@
   "closed_book": "cpt_v2"
  },
  "history": [],
- "_colors": "Color follows the model family (validated slots 1-3, all pairs): base orange, CPT aqua, SFT blue; older versions use a lighter step of the same hue. Each bar is named directly, so identity never relies on color alone."
+ "_colors": "Color follows the model family (validated slots 1-3, all pairs): base orange, CPT aqua, SFT blue, market models neutral gray; older versions use a lighter step of the same hue. Each bar is named directly, so identity never relies on color alone.",
+ "_market": "Market comparison: same bench, prompt, decoding and judge (scripts/bench_market.sh). Closed API models (GPT, Claude, Gemini) need the owner's authorization (paid) and are not included yet."
 }

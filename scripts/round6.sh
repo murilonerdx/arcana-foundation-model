@@ -84,6 +84,8 @@ for m in sft_v3 sft_v4; do
   [ -f "$EV/${m}_verified_judged.summary.json" ] || python3 -m arcana.evalv2 judge --grounded "$GT" \
       --answers "$EV/${m}_verified_answers.jsonl" --out "$EV/${m}_verified_judged.jsonl" --teacher $TEACHER
 done
+# market comparison (same bench/prompt/judge on well-known open models); skipped per model when done
+bash scripts/bench_market.sh "$EV" || echo "MARKET_FAILED"
 # round report (aggregate numbers only) -> leaderboard, charts, docs, GitHub, Hugging Face
 T=$N/08_TRAINING
 python3 -m arcana.report collect --eval-dir "$EV" --round 6 --out "$EV/report.json" \
