@@ -11,7 +11,7 @@ Dense embeddings (sentence-transformers, default intfloat/multilingual-e5-small)
 """
 from __future__ import annotations
 
-from .taxonomy import is_private
+from .taxonomy import excluded, is_ritual_template
 import argparse
 import json
 import math
@@ -91,11 +91,23 @@ def build(args) -> int:
             if "text" in r:  # page records only
                 pages.append(r)
     # private documents (personal readings of real people) never enter the index
-    pages = [p for p in pages if not cat.get(p["doc_id"], {}).get("private", True) and not is_private(p.get("rel_path", ""))]
+    # (the Astral/Rituais folder only with --allow-ritual-templates, and only name-scrubbed pages)
+    allow = getattr(args, "allow_ritual_templates", False)
+
+    def _ok(p: dict) -> bool:
+        e = cat.get(p["doc_id"])
+        rel = p.get("rel_path", "")
+        if e is None or excluded(rel, e.get("private", True), allow):
+            return False
+        return not is_ritual_template(rel) or bool(p.get("names_scrubbed"))
+
+    pages = [p for p in pages if _ok(p)]
     chunks = chunk_pages(pages)
     for c in chunks:
         e = cat.get(c["doc_id"], {})
         c["title"], c["author"], c["categories"] = e.get("title"), e.get("author"), e.get("categories", [])
+        if is_ritual_template(c.get("rel_path") or e.get("rel_path", "")):
+            c["ritual_template"] = True
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     from arcana.rag import BM25 as _BM25  # canonical class path, even when run as __main__
@@ -201,6 +213,8 @@ def main(argv=None) -> int:
     b.add_argument("--catalog", default="data/inventory/catalog.jsonl")
     b.add_argument("--out", default="data/rag")
     b.add_argument("--dense", action="store_true")
+    b.add_argument("--allow-ritual-templates", action="store_true",
+                   help="index name-scrubbed pages of the private Astral/Rituais folder (default: excluded)")
     b.add_argument("--dense-model", default="intfloat/multilingual-e5-small")
     q = sub.add_parser("query")
     q.add_argument("text")

@@ -26,3 +26,13 @@
   12_RAG and 07_DATASETS were still empty when found.
 - Fix (c26addc): private at any depth; rag/datasets/reocr re-check the path; `pipeline run` corrects the
   catalog (backup kept) and moves derived text to 00_ADMIN/private_quarantine (26 docs moved; nothing deleted).
+- Rule update (2026-12-25, owner decision): `Astral/` stays private at any depth, with ONE exception that is
+  **off by default**: `Astral/Rituais/` (the owner's own ritual examples) may be used as ritual-STRUCTURE reference,
+  on the condition that no person's name is kept. Code: `taxonomy.is_ritual_template` + `taxonomy.excluded`
+  (single gate). The catalog keeps `private=True` for that folder; only an explicit `--allow-ritual-templates`
+  (extract, datasets cpt, rag build, sftgen) lifts it, and datasets/rag then admit only pages marked
+  `names_scrubbed` (written by `arcana.ritual_templates`), tagged `license=private_ritual_template`. Every other
+  `Astral/` path stays excluded even with the flag, and a file inside `Rituais/` whose name looks like a personal
+  reading (`mapa natal`...) stays private. Templates live only in `data/ritual_templates/` (gitignored; the
+  builder refuses a non-ignored output path) and never enter a public dataset. Test:
+  `tests/test_privacy_ritual_templates.py`. Plan: `docs/RITUAL_TEMPLATES.md`.

@@ -24,6 +24,10 @@ plausible inventions. It needs structured data, its own benchmark and a verifica
 - Exact-text items (Enochian Calls, Goetic conjurations, divine names) are stored once as a lookup table and quoted,
   not regenerated.
 
+- Layout/format target: the owner's own ritual examples, as anonymized structure templates
+  (`docs/RITUAL_TEMPLATES.md`, private, opt-in). Subject counts of the collection and the candidate ritual sources
+  per tradition: `docs/SUBJECT_MAP.md`.
+
 ## 2. Training tasks (SFT, on top of the 8B)
 - "Build ritual X" → the full ordered procedure in a fixed format, each step with `[source]`.
 - "How do I set up the altar/table for X" → layout with positions and implements.

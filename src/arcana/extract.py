@@ -184,6 +184,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="data/extracted")
     ap.add_argument("--select", help="file with rel_paths (one per line); default = all non-private docs")
     ap.add_argument("--include-private", action="store_true")
+    ap.add_argument("--allow-ritual-templates", action="store_true",
+                    help="also extract the private Astral/Rituais folder (ritual-structure reference only; output must go through arcana.ritual_templates scrub before any other use). Default: excluded")
     ap.add_argument("--max-pages", type=int, default=0)
     ap.add_argument("--save-images", action="store_true")
     ap.add_argument("--workers", type=int, default=1, help="parallel processes (OCR is CPU-bound)")
@@ -199,7 +201,8 @@ def main(argv=None) -> int:
     else:
         cat = [e for e in cat if e["kind"] in ("document", "image")]
     if not args.include_private:
-        cat = [e for e in cat if not e["private"]]
+        from .taxonomy import excluded
+        cat = [e for e in cat if not excluded(e["rel_path"], e["private"], args.allow_ritual_templates)]
     # files not present yet (upload still running) are skipped; a later run picks them up.
     # Filter BEFORE dedup so a present copy wins over an absent duplicate path.
     present = [e for e in cat if (root / e["rel_path"]).exists()]
