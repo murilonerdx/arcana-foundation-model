@@ -64,7 +64,16 @@ OPT="--rerank 30 --excerpt-chars 1600"
     --grounded "$GT" --out "$EV/sft_v4_grounded_answers.jsonl" --mode rag $OPT && touch "$EV/sft_v4_answers.done"; }
 [ -f "$EV/sft_v4_grounded_judged.summary.json" ] || python3 -m arcana.evalv2 judge --grounded "$GT" \
     --answers "$EV/sft_v4_grounded_answers.jsonl" --out "$EV/sft_v4_grounded_judged.jsonl" --teacher $TEACHER
+# 5. answer verifier (drop sentences no retrieved passage supports) on v3 (round-5 answers) and v4
+[ -f "$EV/sft_v3_grounded_answers.jsonl" ] || cp "$N/11_EVALUATION/v5/v3_grounded_answers.jsonl" "$EV/sft_v3_grounded_answers.jsonl" || true
+for m in sft_v3 sft_v4; do
+  [ -f "$EV/${m}_grounded_answers.jsonl" ] || continue
+  [ -f "$EV/${m}_verified_answers.jsonl" ] || python3 -m arcana.verify --answers "$EV/${m}_grounded_answers.jsonl" \
+      --grounded "$GT" --index "$RAG" --out "$EV/${m}_verified_answers.jsonl" --threshold 0.2
+  [ -f "$EV/${m}_verified_judged.summary.json" ] || python3 -m arcana.evalv2 judge --grounded "$GT" \
+      --answers "$EV/${m}_verified_answers.jsonl" --out "$EV/${m}_verified_judged.jsonl" --teacher $TEACHER
+done
 mkdir -p "$N/11_EVALUATION/v6" && cp "$EV"/* "$N/11_EVALUATION/v6/"
 for f in "$EV"/*_bench_v2.json; do python3 -c "import json;d=json.load(open('$f'));print(d['label'],d['mean_score'],d['violation_rate'],d['by_type'])"; done
-cat "$EV/sft_v4_grounded_judged.summary.json"
+for f in "$EV"/*judged.summary.json; do echo "$f"; cat "$f"; done; cat "$EV"/*.verify.json
 echo ROUND6_DONE
