@@ -1,0 +1,32 @@
+{
+ "run": "arcana-8b-spec-solomonic-lora-r16",
+ "stage": "sft",
+ "status": "PREPARED — NOT TRAINED",
+ "base": "unsloth/Qwen3-8B",
+ "merge_adapters": [
+  "$ROOT/10_MODELS/arcana-8b-v3-cpt-lora-r64/lora"
+ ],
+ "categories": [
+  "OCULTISMO/GOETIA",
+  "OCULTISMO/GRIMORIOS"
+ ],
+ "bench_categories": [
+  "grimorios"
+ ],
+ "scope": "Clavicula/Lemegeton/Goetia, Heptameron, Abramelin, Picatrix, Arbatel",
+ "dataset": "$ROOT/07_DATASETS/spec_solomonic",
+ "ckpt_dir": "/content/ckpt/arcana-8b-spec-solomonic-lora-r16",
+ "max_seq": 4096,
+ "lora_r": 16,
+ "lora_alpha": 32,
+ "lora_dropout": 0.0,
+ "lr": 5e-05,
+ "batch": 4,
+ "grad_acc": 4,
+ "epochs": 2,
+ "eval_steps": 50,
+ "save_steps": 50,
+ "early_stopping_patience": 3,
+ "packing": false,
+ "_notes": "Specialist adapter: base + general ARCANA CPT merged at load time, then a small LoRA on the category slice (CPT text records of these categories + grounded SFT items whose source chunk has these categories + general/false-premise items as regression guard). Served by arcana.router. Prepared only; see docs/SPECIALISTS_AND_14B.md."
+}

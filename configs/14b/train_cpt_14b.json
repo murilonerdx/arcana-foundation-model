@@ -1,0 +1,23 @@
+{
+ "run": "arcana-14b-cpt-lora-r64",
+ "stage": "cpt",
+ "base": "unsloth/Qwen3-14B",
+ "load_in_4bit": false,
+ "dataset": "$ROOT/07_DATASETS/cpt_v3",
+ "max_seq": 4096,
+ "lora_r": 64,
+ "lora_alpha": 64,
+ "lora_dropout": 0.0,
+ "train_embeddings": false,
+ "lr": 0.0001,
+ "batch": 2,
+ "grad_acc": 8,
+ "epochs": 1,
+ "eval_steps": 100,
+ "save_steps": 100,
+ "early_stopping_patience": 3,
+ "packing": true,
+ "_notes": "Qwen3-14B with the SAME datasets as ARCANA-8B round 6 (no OCR/data work redone). LoRA bf16 ~35-45 GB on A100-80GB. Prepared only.",
+ "status": "PREPARED — NOT TRAINED",
+ "ckpt_dir": "/content/ckpt/arcana-14b-cpt-lora-r64"
+}
