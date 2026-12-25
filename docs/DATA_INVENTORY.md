@@ -27,3 +27,26 @@ Gaps visible already: few primary sources on theurgy/Neoplatonism (36) and Liber
 
 Upload staging: `tools/stage_upload.py` → `D:\ASTARON_UPLOAD\01_RAW_DOCUMENTS` (NTFS hardlinks = no extra disk;
 **editing a staged file edits the original** — treat as read-only).
+
+## Coverage check — Enochian course folder (2026-12-25)
+
+Measured with `python -m arcana.coverage --prefix "Cursos/Enochiano/"` (counts only; file names stay private).
+
+| Stage | Result |
+|---|---|
+| Files in folder | 404 (386 PDF, 8 MP3, 1 MP4, 2 ZIP, images/design files); all 404 inventoried |
+| Unique text documents (duplicates removed by hash) | 251 (12,597 pages) |
+| Pages extracted (text layer or OCR) | 12,599 of 12,597 (one PDF is corrupt: "Invalid number of pages") |
+| Pages usable for training (quality >= 0.6, >= 200 chars) | 10,809 (86%) |
+| OCR audit | good 10,418 · suspect 1,060 · empty 686 · garbage 435 |
+| Documents in the RAG index | 242 of 251 (23,931 chunks) |
+| Documents in CPT v2 | 214 of 251 |
+
+Why 37 documents were not in CPT v2:
+- 22 have no usable text (posters, printable tables, altar prints, scanned images whose OCR is empty);
+- 9 fell in the held-out val/test split (whole documents, 980 usable pages, including one 838-page book);
+- 5 small documents (72 pages) whose pages duplicate other copies already in the data.
+
+Fix (round 6, `cpt_v3`): every document now trains; only the pages behind the grounded-test questions
+(gold page ±1) are held out, and they form the validation set. Audio (course/mentoring recordings) is not
+transcribed yet — a candidate for a later round (speech-to-text on Colab).
