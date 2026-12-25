@@ -1,0 +1,13 @@
+{
+  "run": "arcana-8b-v3-sft-lora-r64",
+  "stage": "sft",
+  "base": "$ROOT/10_MODELS/arcana-8b-v2-cpt-lora-r64/lora",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/sft_v3",
+  "ckpt_dir": "/content/ckpt/arcana-8b-v3-sft-lora-r64",
+  "max_seq": 4096,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 2,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": false,
+  "_notes": "Round 3: same CPT adapter; SFT data sft_v3 = closed-book without source attribution, page/passage-dependent questions removed, false-premise items, ~1500 general-assistant items. Rotating checkpoints on Colab local disk (Drive quota); best and final adapters go to 10_MODELS."
+}

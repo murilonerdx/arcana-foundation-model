@@ -39,7 +39,8 @@ def load_cfg(path: str, root: str) -> dict:
     for k in ("dataset", "base"):
         if isinstance(cfg.get(k), str):
             cfg[k] = cfg[k].replace("$ROOT", root)
-    cfg["ckpt_dir"] = f"{root}/09_CHECKPOINTS/{cfg['run']}"
+    # rotating checkpoints may live on local disk ("ckpt_dir" in the config) when Drive quota is tight
+    cfg["ckpt_dir"] = cfg.get("ckpt_dir") or f"{root}/09_CHECKPOINTS/{cfg['run']}"
     cfg["run_dir"] = f"{root}/08_TRAINING/{cfg['run']}"
     cfg["model_dir"] = f"{root}/10_MODELS/{cfg['run']}"
     return cfg
@@ -160,8 +161,8 @@ def train(cfg: dict, smoke: int = 0) -> dict:
                 if v is not None and (self.best is None or v < self.best[0]):
                     # keep the best adapter outside the rotating checkpoints (save_total_limit deletes old ones)
                     self.best = (v, state.global_step)
-                    self.trainer.model.save_pretrained(f"{cfg['model_dir']}/lora_best")
-                    tok.save_pretrained(f"{cfg['model_dir']}/lora_best")
+                    self.trainer.model.save_pretrained(f"{cfg['ckpt_dir']}/lora_best")
+                    tok.save_pretrained(f"{cfg['ckpt_dir']}/lora_best")
 
     eval_cb = EvalOnSave()
     cbs = [Log()]
@@ -219,7 +220,7 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         final_v = ev.get("eval_loss")
         if eval_cb.best is not None and final_v is not None and eval_cb.best[0] < final_v:
             import shutil
-            shutil.copytree(f"{cfg['model_dir']}/lora_best", f"{cfg['model_dir']}/lora", dirs_exist_ok=True)
+            shutil.copytree(f"{cfg['ckpt_dir']}/lora_best", f"{cfg['model_dir']}/lora", dirs_exist_ok=True)
             res["delivered"] = {"adapter": "best", "step": eval_cb.best[1], "eval_loss": eval_cb.best[0],
                                 "final_eval_loss": final_v}
         else:

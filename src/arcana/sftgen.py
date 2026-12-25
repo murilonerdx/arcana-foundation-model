@@ -65,6 +65,39 @@ Regras obrigatórias:
 - Respostas de 2 a 6 frases, claras e completas.
 - Se o trecho não permitir perguntas boas desse tipo (ex.: índice, sumário, texto truncado), responda [].
 Responda SOMENTE com JSON: [{{"question": "...", "answer": "..."}}]"""
+FALSE_PREMISE = """PASSAGEM:
+\"\"\"
+{text}
+\"\"\"
+PERGUNTA CORRETA: {q}
+RESPOSTA CORRETA: {a}
+
+Escreva uma variação da pergunta que contenha uma PREMISSA FALSA plausível, contradita pela passagem (ex.: autor, data,
+origem, número ou atribuição errados), e a resposta ideal: ela recusa a premissa, diz claramente o que está errado e
+dá a informação correta da passagem. Não cite "o texto" nem "a passagem" na pergunta nem na resposta.
+Responda SOMENTE com JSON: [{{"question": "...", "answer": "..."}}]"""
+GENERAL = """Reescreva a instrução abaixo em português do Brasil (adapte nomes e contexto se preciso) e responda-a de
+forma útil, correta e concisa, como um assistente geral competente. Se a instrução pedir algo nocivo, troque por uma
+pergunta inofensiva do mesmo assunto.
+INSTRUÇÃO: {p}
+Responda SOMENTE com JSON: [{{"question": "...", "answer": "..."}}]"""
+SYSTEM_GENERAL = "Você é ARCANA, um assistente útil. Responda em português com precisão e clareza."
+BAD_Q = re.compile(r"(?i)\bp[áa]gina\b|\bpage\b|\bp\.\s*\d|\btrecho\b|\bpassagem\b|\btexto (acima|apresentado|fornecido)\b")
+ATTR = [re.compile(r"(?i)\b(segundo|de acordo com|conforme)\s+(o|a|este|esta)\s+(texto|trecho|passagem|fonte)\s*,?\s*"),
+        re.compile(r"(?i)\b(o|a)\s+(texto|trecho|passagem)\s+(afirma|diz|explica|menciona|descreve|indica|relata|sugere)\s+que\s+"),
+        re.compile(r"(?i)\b(o|a)\s+(texto|trecho|passagem)\s+(afirma|diz|explica|menciona|descreve|indica|relata|sugere)\s*")]
+
+
+def closed_answer(a: str) -> str | None:
+    """Closed-book target: same content, no source attribution (citing from memory teaches fabricated citations)."""
+    for r in ATTR:
+        a = r.sub("", a)
+    a = a.strip()
+    if not a or re.search(r"(?i)\b(texto|trecho|passagem)\b", a):
+        return None
+    return a[0].upper() + a[1:]
+
+
 JUDGE = """PASSAGEM:
 \"\"\"
 {text}
@@ -283,6 +316,9 @@ def run(args) -> int:
             if not (15 <= len(q) <= 400 and 40 <= len(a) <= 1500):
                 stats["rej_length"] += 1
                 continue
+            if args.filter_questions and BAD_Q.search(q):
+                stats["rej_context_dependent_q"] += 1
+                continue
             s = support(a, c["text"])
             if s < args.min_support:
                 stats["rej_support"] += 1
@@ -328,8 +364,10 @@ def run(args) -> int:
             c = x["chunk"]
             title = c.get("title") or "fonte"
             u = rnd.random()
-            if u < args.p_closed:  # closed-book: internalize knowledge, keep attribution
-                a = re.sub(r"(?i)segundo o (texto|trecho)", lambda _m: f"segundo {title}", x["a"])  # lambda: titles may contain backslashes
+            ca = closed_answer(x["a"]) if args.closed_no_attribution else \
+                re.sub(r"(?i)segundo o (texto|trecho)", lambda _m: f"segundo {title}", x["a"])  # lambda: titles may contain backslashes
+            if u < args.p_closed and ca:  # closed-book: internalize knowledge
+                a = ca
                 recs.append({"messages": [{"role": "system", "content": SYSTEM_CLOSED},
                                           {"role": "user", "content": x["q"]},
                                           {"role": "assistant", "content": a}], "kind": "closed"})
@@ -361,6 +399,72 @@ def run(args) -> int:
                                       {"role": "user", "content": f"Fontes:\n{src}\n\nPergunta: {x['q']}"},
                                       {"role": "assistant", "content": ans}],
                          "kind": "abstain" if drop_gold else "raft"})
+        # false-premise items (teacher, verified by judge): teach correcting wrong premises instead of accepting them
+        if args.p_false > 0 and cands:
+            backend = backend or make_backend(args.backend, args.teacher, args.max_model_len)
+            fp = [x for x in cands if x["task"] != "structure"]
+            fp = rnd.sample(fp, min(len(fp), int(len(cands) * args.p_false)))
+            fc_p = out / "false_cache.jsonl"
+            fcache = {}
+            if fc_p.exists():
+                for l in fc_p.open(encoding="utf-8"):
+                    r = json.loads(l)
+                    fcache[r["key"]] = r
+            todo = [x for x in fp if qkey(x["q"]) not in fcache]
+            with fc_p.open("a", encoding="utf-8") as f:
+                for i in range(0, len(todo), args.batch):
+                    part = todo[i:i + args.batch]
+                    raws = backend.generate([FALSE_PREMISE.format(text=x["chunk"]["text"], q=x["q"], a=x["a"]) for x in part],
+                                            temperature=args.temperature)
+                    for x, raw in zip(part, raws):
+                        it = parse_items(raw)[:1]
+                        r = {"key": qkey(x["q"]), "items": it}
+                        fcache[r["key"]] = r
+                        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            fitems = []
+            for x in fp:
+                it = (fcache.get(qkey(x["q"])) or {}).get("items") or []
+                if it and 15 <= len(it[0]["question"]) <= 400 and 40 <= len(it[0]["answer"]) <= 1500 \
+                        and not BAD_Q.search(it[0]["question"]):
+                    fitems.append((x, it[0]))
+            if args.judge and fitems:
+                vs = backend.generate([JUDGE.format(text=x["chunk"]["text"], q=it["question"], a=it["answer"]) for x, it in fitems],
+                                      max_tokens=4, temperature=0.0)
+                fitems = [fi for fi, v in zip(fitems, vs) if fold(v).strip().startswith("sim")]
+            for x, it in fitems:
+                ca = closed_answer(it["answer"])
+                if rnd.random() < 0.5 and ca:
+                    recs.append({"messages": [{"role": "system", "content": SYSTEM_CLOSED},
+                                              {"role": "user", "content": it["question"]},
+                                              {"role": "assistant", "content": ca}], "kind": "false_premise_closed"})
+                else:
+                    c = x["chunk"]
+                    src = f"[1] {c.get('title') or 'fonte'}, p. {c['page']}\n{c['text']}"
+                    recs.append({"messages": [{"role": "system", "content": SYSTEM_RAG},
+                                              {"role": "user", "content": f"Fontes:\n{src}\n\nPergunta: {it['question']}"},
+                                              {"role": "assistant", "content": f"{it['answer']} [1]"}],
+                                 "kind": "false_premise_rag"})
+                stats["fmt_false_premise"] += 1
+        # general-assistant items (regression guard): public instruction prompts rewritten/answered by the teacher
+        if args.general > 0:
+            backend = backend or make_backend(args.backend, args.teacher, args.max_model_len)
+            from datasets import load_dataset  # Colab only
+            ds = load_dataset(args.general_source, split=args.general_split)
+            ds = ds.shuffle(seed=args.seed).select(range(min(len(ds), args.general * 2)))
+            prompts = [m[0]["content"] for m in ds["messages"] if m and m[0]["role"] == "user" and len(m[0]["content"]) < 1500]
+            g_p = out / "general_cache.jsonl"
+            if not g_p.exists():
+                raws = backend.generate([GENERAL.format(p=p) for p in prompts[:args.general]], temperature=args.temperature)
+                with g_p.open("w", encoding="utf-8") as f:
+                    for raw in raws:
+                        f.write(json.dumps({"items": parse_items(raw)[:1]}, ensure_ascii=False) + "\n")
+            for l in g_p.open(encoding="utf-8"):
+                it = json.loads(l)["items"]
+                if it and len(it[0]["answer"]) >= 20:
+                    recs.append({"messages": [{"role": "system", "content": SYSTEM_GENERAL},
+                                              {"role": "user", "content": it[0]["question"]},
+                                              {"role": "assistant", "content": it[0]["answer"]}], "kind": "general"})
+                    stats["fmt_general"] += 1
         # synthetic OCR correction (no LLM): teaches robustness to noisy scans
         for c in rnd.sample(sel, min(len(sel), int(len(recs) * args.p_ocr))):
             recs.append({"messages": [{"role": "system", "content": "Corrija erros de OCR preservando o texto original."},
@@ -409,6 +513,12 @@ def main(argv=None) -> int:
     ap.add_argument("--p-abstain", type=float, default=0.12)
     ap.add_argument("--p-ocr", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--filter-questions", action="store_true", help="drop page/passage-dependent questions")
+    ap.add_argument("--closed-no-attribution", action="store_true", help="closed-book answers never name a source")
+    ap.add_argument("--p-false", type=float, default=0.0, help="fraction of verified items turned into false-premise items")
+    ap.add_argument("--general", type=int, default=0, help="number of general-assistant items (regression guard)")
+    ap.add_argument("--general-source", default="HuggingFaceH4/ultrachat_200k")
+    ap.add_argument("--general-split", default="train_sft")
     return run(ap.parse_args(argv))
 
 
