@@ -42,7 +42,9 @@ def load_cfg(path: str, root: str) -> dict:
     # rotating checkpoints may live on local disk ("ckpt_dir" in the config) when Drive quota is tight
     cfg["ckpt_dir"] = cfg.get("ckpt_dir") or f"{root}/09_CHECKPOINTS/{cfg['run']}"
     cfg["run_dir"] = f"{root}/08_TRAINING/{cfg['run']}"
-    cfg["model_dir"] = f"{root}/10_MODELS/{cfg['run']}"
+    # the delivered adapter may live on local disk ("model_dir" in the config) when Drive is full; the round script
+    # then backs it up to a private Hugging Face repo
+    cfg["model_dir"] = cfg.get("model_dir") or f"{root}/10_MODELS/{cfg['run']}"
     return cfg
 
 
@@ -178,8 +180,12 @@ def train(cfg: dict, smoke: int = 0) -> dict:
     if cfg["stage"] == "sft":  # loss only on assistant answers
         from unsloth.chat_templates import train_on_responses_only
 
-        trainer = train_on_responses_only(trainer, instruction_part="<|im_start|>user\n",
-                                          response_part="<|im_start|>assistant\n")
+        tpl = tok.chat_template or ""
+        if "<|start_header_id|>" in tpl:  # Llama 3.x
+            parts = ("<|start_header_id|>user<|end_header_id|>\n\n", "<|start_header_id|>assistant<|end_header_id|>\n\n")
+        else:  # Qwen (ChatML)
+            parts = ("<|im_start|>user\n", "<|im_start|>assistant\n")
+        trainer = train_on_responses_only(trainer, instruction_part=parts[0], response_part=parts[1])
     eval_cb.trainer = trainer
 
     # resume only from complete checkpoints; a save interrupted mid-way leaves a folder without trainer_state.json

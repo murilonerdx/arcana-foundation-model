@@ -99,6 +99,32 @@
    "kind": "market",
    "round": 0,
    "hf_id": "microsoft/phi-4"
+  },
+  "llama_base": {
+   "label": "Llama 3.1 8B (base, ARCANA backend)",
+   "color": "#8a8a8a",
+   "badge": "●",
+   "kind": "market",
+   "round": 7,
+   "hf_id": "unsloth/Meta-Llama-3.1-8B-Instruct"
+  },
+  "llama_cpt_v1": {
+   "label": "ARCANA-L CPT v1 (Llama 3.1 8B)",
+   "color": "#00b894",
+   "badge": "✦",
+   "kind": "cpt",
+   "round": 7,
+   "hf_repo": "arcana-llama8b-v1-cpt-lora",
+   "base": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "llama_sft_v1": {
+   "label": "ARCANA-L v1 (SFT, Llama 3.1 8B)",
+   "color": "#257de0",
+   "badge": "✦",
+   "kind": "sft",
+   "round": 7,
+   "hf_repo": "arcana-llama8b-v1-sft-lora",
+   "base": "meta-llama/Llama-3.1-8B-Instruct"
   }
  },
  "bench_v1": {

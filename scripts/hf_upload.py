@@ -40,11 +40,16 @@ def auto_card(key: str, m: dict, lb: dict) -> str:
     g = lb.get("grounded", {}).get(key) or {}
     gv = lb.get("grounded_verified", {}).get(key) or {}
     tr = lb.get("train", {}).get(key) or {}
-    lines = ["---", "license: mit", "base_model: Qwen/Qwen3-8B", "library_name: peft", "pipeline_tag: text-generation",
-             "language:", "- pt", "- en", "tags:", "- lora", "- peft", "- qwen3", "- esotericism", "---", "",
+    base = m.get("base", "Qwen/Qwen3-8B")
+    llama = "llama" in base.lower()
+    lic = "llama3.1" if llama else "mit"
+    lines = ["---", f"license: {lic}", f"base_model: {base}", "library_name: peft", "pipeline_tag: text-generation",
+             "language:", "- pt", "- en", "tags:", "- lora", "- peft", "- llama" if llama else "- qwen3", "- esotericism",
+             "---", "",
              f"# {m['label']}", "",
              "ARCANA LoRA adapter for research on Western esotericism (Hermeticism, alchemy, theurgy, grimoires, "
-             "Qabalah, Golden Dawn, Enochian), on top of Qwen3-8B.", "",
+             f"Qabalah, Golden Dawn, Enochian), on top of {base.split('/')[-1]}.", "",
+             *(["Built with Llama (Llama 3.1 Community License).", ""] if llama else []),
              "> ⚠️ Private research release. Not for public redistribution until the owner authorizes it.", "",
              "## Details", "", "| | |", "|---|---|",
              f"| Stage | {'continued pre-training (CPT)' if m['kind'] == 'cpt' else 'supervised fine-tuning (SFT) on the CPT adapter'} |",

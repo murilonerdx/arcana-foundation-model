@@ -1,0 +1,14 @@
+{
+  "run": "arcana-llama8b-v1-sft-lora-r64",
+  "stage": "sft",
+  "base": "/content/models_local/arcana-llama8b-v1-cpt-lora-r64/lora",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/sft_v5",
+  "ckpt_dir": "/content/ckpt/arcana-llama8b-v1-sft-lora-r64",
+  "model_dir": "/content/models_local/arcana-llama8b-v1-sft-lora-r64",
+  "max_seq": 4096,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 2,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": false,
+  "_notes": "Round 7: SFT on the Llama CPT adapter. sft_v5 = sft_v4 with the ocr_fix kind removed and abstain / false-premise records doubled: sft_v4 abstained less than sft_v3 (5.7% vs 10.8%) and hallucinated more (21.0% vs 16.8%)."
+}

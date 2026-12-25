@@ -1,0 +1,15 @@
+{
+  "run": "arcana-llama8b-v1-cpt-lora-r64",
+  "stage": "cpt",
+  "base": "unsloth/Meta-Llama-3.1-8B-Instruct",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/cpt_v3",
+  "ckpt_dir": "/content/ckpt/arcana-llama8b-v1-cpt-lora-r64",
+  "model_dir": "/content/models_local/arcana-llama8b-v1-cpt-lora-r64",
+  "max_seq": 4096,
+  "lora_r": 64, "lora_alpha": 64, "lora_dropout": 0.0,
+  "lr": 1e-4, "batch": 4, "grad_acc": 4, "epochs": 1,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": true,
+  "_notes": "Round 7 base test: the round-6 CPT data (cpt_v3, unchanged) on Llama 3.1 8B Instruct, which scored 0.618 on bench v2 vs 0.536 for Qwen3-8B. One pass from the base at the v2 learning rate. Adapter kept on local disk and backed up to a private HF repo (Drive is nearly full)."
+}
