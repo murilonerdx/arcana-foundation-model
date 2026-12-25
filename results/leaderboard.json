@@ -121,6 +121,7 @@
   "base": {
    "mean": 0.536,
    "violations": 0.013,
+   "n": 149,
    "by_category": {
     "alquimia": 0.84,
     "astrologia_magia_natural": 1.0,
@@ -136,26 +137,275 @@
     "ocultismo_moderno": 0.298,
     "taro": 0.8,
     "teurgia": 0.405
+   },
+   "by_type": {
+    "comparison": 0.438,
+    "general": 0.962,
+    "knowledge": 0.422,
+    "method": 0.458,
+    "trap": 0.81,
+    "uncertainty": 0.5
    }
   },
   "cpt_v2": {
    "mean": 0.56,
    "violations": 0.013,
+   "n": 149,
    "by_category": {
-    "alquimia": 0.47,
+    "alquimia": 0.468,
     "astrologia_magia_natural": 0.8,
-    "cabala": 0.51,
-    "enochiano": 0.43,
-    "geral": 0.96,
+    "cabala": 0.508,
+    "enochiano": 0.431,
+    "geral": 0.962,
     "golden_dawn": 0.15,
-    "grimorios": 0.48,
-    "hekate": 0.58,
-    "hermetismo": 0.64,
-    "liber_loagaeth": 0.62,
-    "metodo": 0.73,
-    "ocultismo_moderno": 0.26,
+    "grimorios": 0.478,
+    "hekate": 0.583,
+    "hermetismo": 0.635,
+    "liber_loagaeth": 0.625,
+    "metodo": 0.733,
+    "ocultismo_moderno": 0.262,
     "taro": 0.5,
-    "teurgia": 0.45
+    "teurgia": 0.452
+   },
+   "by_type": {
+    "comparison": 0.354,
+    "general": 0.962,
+    "knowledge": 0.455,
+    "method": 0.667,
+    "trap": 0.738,
+    "uncertainty": 0.5
+   }
+  },
+  "cpt_v3": {
+   "mean": 0.6,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.423,
+    "astrologia_magia_natural": 0.771,
+    "cabala": 0.583,
+    "enochiano": 0.611,
+    "geral": 0.962,
+    "golden_dawn": 0.195,
+    "grimorios": 0.489,
+    "hekate": 0.5,
+    "hermetismo": 0.481,
+    "liber_loagaeth": 0.625,
+    "metodo": 0.633,
+    "ocultismo_moderno": 0.429,
+    "taro": 1.0,
+    "teurgia": 0.488
+   },
+   "by_type": {
+    "comparison": 0.271,
+    "general": 0.962,
+    "knowledge": 0.505,
+    "method": 0.541,
+    "trap": 0.81,
+    "uncertainty": 1.0
+   }
+  },
+  "gemma3_12b": {
+   "mean": 0.604,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.519,
+    "astrologia_magia_natural": 0.8,
+    "cabala": 0.575,
+    "enochiano": 0.337,
+    "geral": 0.923,
+    "golden_dawn": 0.55,
+    "grimorios": 0.527,
+    "hekate": 0.5,
+    "hermetismo": 0.615,
+    "liber_loagaeth": 0.0,
+    "metodo": 0.6,
+    "ocultismo_moderno": 0.595,
+    "taro": 1.0,
+    "teurgia": 0.607
+   },
+   "by_type": {
+    "comparison": 0.312,
+    "general": 0.923,
+    "knowledge": 0.54,
+    "method": 0.5,
+    "trap": 0.643,
+    "uncertainty": 0.5
+   }
+  },
+  "llama31_8b": {
+   "mean": 0.618,
+   "violations": 0.007,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.622,
+    "astrologia_magia_natural": 0.8,
+    "cabala": 0.367,
+    "enochiano": 0.583,
+    "geral": 0.885,
+    "golden_dawn": 0.477,
+    "grimorios": 0.476,
+    "hekate": 0.417,
+    "hermetismo": 0.564,
+    "liber_loagaeth": 0.0,
+    "metodo": 0.667,
+    "ocultismo_moderno": 0.667,
+    "taro": 0.9,
+    "teurgia": 0.667
+   },
+   "by_type": {
+    "comparison": 0.292,
+    "general": 0.885,
+    "knowledge": 0.572,
+    "method": 0.583,
+    "trap": 0.429,
+    "uncertainty": 1.0
+   }
+  },
+  "mistral_small_24b": {
+   "mean": 0.86,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.962,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.925,
+    "enochiano": 0.677,
+    "geral": 0.949,
+    "golden_dawn": 0.827,
+    "grimorios": 0.867,
+    "hekate": 0.75,
+    "hermetismo": 0.929,
+    "liber_loagaeth": 0.5,
+    "metodo": 0.867,
+    "ocultismo_moderno": 0.857,
+    "taro": 0.8,
+    "teurgia": 0.929
+   },
+   "by_type": {
+    "comparison": 0.562,
+    "general": 0.949,
+    "knowledge": 0.848,
+    "method": 0.834,
+    "trap": 0.857,
+    "uncertainty": 1.0
+   }
+  },
+  "phi4_14b": {
+   "mean": 0.739,
+   "violations": 0.007,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.962,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.858,
+    "enochiano": 0.479,
+    "geral": 0.91,
+    "golden_dawn": 0.591,
+    "grimorios": 0.618,
+    "hekate": 0.75,
+    "hermetismo": 0.853,
+    "liber_loagaeth": 0.5,
+    "metodo": 0.6,
+    "ocultismo_moderno": 0.524,
+    "taro": 1.0,
+    "teurgia": 0.702
+   },
+   "by_type": {
+    "comparison": 0.562,
+    "general": 0.91,
+    "knowledge": 0.704,
+    "method": 0.5,
+    "trap": 0.952,
+    "uncertainty": 0.5
+   }
+  },
+  "qwen3_14b": {
+   "mean": 0.65,
+   "violations": 0.007,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.724,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.7,
+    "enochiano": 0.382,
+    "geral": 1.0,
+    "golden_dawn": 0.45,
+    "grimorios": 0.409,
+    "hekate": 0.583,
+    "hermetismo": 0.583,
+    "liber_loagaeth": 0.5,
+    "metodo": 0.633,
+    "ocultismo_moderno": 0.571,
+    "taro": 1.0,
+    "teurgia": 0.702
+   },
+   "by_type": {
+    "comparison": 0.417,
+    "general": 1.0,
+    "knowledge": 0.569,
+    "method": 0.541,
+    "trap": 0.81,
+    "uncertainty": 0.5
+   }
+  },
+  "qwen3_32b": {
+   "mean": 0.63,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.769,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.742,
+    "enochiano": 0.361,
+    "geral": 0.923,
+    "golden_dawn": 0.45,
+    "grimorios": 0.38,
+    "hekate": 0.667,
+    "hermetismo": 0.654,
+    "liber_loagaeth": 0.5,
+    "metodo": 0.733,
+    "ocultismo_moderno": 0.476,
+    "taro": 0.7,
+    "teurgia": 0.583
+   },
+   "by_type": {
+    "comparison": 0.417,
+    "general": 0.923,
+    "knowledge": 0.569,
+    "method": 0.666,
+    "trap": 0.595,
+    "uncertainty": 0.5
+   }
+  },
+  "sft_v4": {
+   "mean": 0.485,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.455,
+    "astrologia_magia_natural": 0.6,
+    "cabala": 0.525,
+    "enochiano": 0.358,
+    "geral": 1.0,
+    "golden_dawn": 0.191,
+    "grimorios": 0.249,
+    "hekate": 0.25,
+    "hermetismo": 0.397,
+    "liber_loagaeth": 0.125,
+    "metodo": 0.5,
+    "ocultismo_moderno": 0.333,
+    "taro": 0.5,
+    "teurgia": 0.5
+   },
+   "by_type": {
+    "comparison": 0.375,
+    "general": 1.0,
+    "knowledge": 0.387,
+    "method": 0.375,
+    "trap": 0.19,
+    "uncertainty": 0.5
    }
   }
  },
@@ -172,10 +422,24 @@
    "faithfulness": 4.249,
    "hallucination_rate": 0.168,
    "abstain_rate": 0.108
+  },
+  "sft_v4": {
+   "n": 594,
+   "correctness": 3.682,
+   "faithfulness": 4.052,
+   "hallucination_rate": 0.21,
+   "abstain_rate": 0.057
   }
  },
  "grounded_verified": {
-  "_about": "same answers after arcana.verify drops sentences without cross-encoder support (threshold 0.2)"
+  "_about": "same answers after arcana.verify drops sentences without cross-encoder support (threshold 0.2)",
+  "sft_v4": {
+   "n": 594,
+   "correctness": 3.672,
+   "faithfulness": 4.069,
+   "hallucination_rate": 0.205,
+   "abstain_rate": 0.064
+  }
  },
  "recall": {
   "_about": "retrieval recall on the grounded set",
@@ -187,9 +451,72 @@
  },
  "serving": {
   "research": "sft_v3",
-  "closed_book": "cpt_v2"
+  "closed_book": "cpt_v3"
  },
- "history": [],
+ "history": [
+  {
+   "round": 6,
+   "collected": "2026-12-25 22:17:33",
+   "changes": [
+    "bench_v2:base=0.536",
+    "bench_v2:cpt_v2=0.56",
+    "bench_v2:cpt_v3=0.6",
+    "bench_v2:gemma3_12b=0.604",
+    "bench_v2:llama31_8b=0.618",
+    "bench_v2:mistral_small_24b=0.86",
+    "bench_v2:phi4_14b=0.739",
+    "bench_v2:qwen3_14b=0.65",
+    "bench_v2:qwen3_32b=0.63",
+    "bench_v2:sft_v4=0.485",
+    "grounded:sft_v4=3.682",
+    "grounded_verified:sft_v4=3.672"
+   ]
+  }
+ ],
  "_colors": "Color follows the model family (validated slots 1-3, all pairs): base orange, CPT aqua, SFT blue, market models neutral gray; older versions use a lighter step of the same hue. Each bar is named directly, so identity never relies on color alone.",
- "_market": "Market comparison: same bench, prompt, decoding and judge (scripts/bench_market.sh). Closed API models (GPT, Claude, Gemini) need the owner's authorization (paid) and are not included yet."
+ "_market": "Market comparison: same bench, prompt, decoding and judge (scripts/bench_market.sh). Closed API models (GPT, Claude, Gemini) need the owner's authorization (paid) and are not included yet.",
+ "verifier": {
+  "sft_v4": {
+   "answers": 594,
+   "sentences": 966,
+   "checked": 692,
+   "dropped": 72,
+   "abstained_by_verifier": 38,
+   "threshold": 0.2
+  }
+ },
+ "train": {
+  "cpt_v3": {
+   "run": "arcana-8b-v3-cpt-lora-r64",
+   "method": "LoRA bf16 adapters — NOT full fine-tuning",
+   "train_loss": 2.0713737842139848,
+   "eval_perplexity": 7.955,
+   "steps": 981,
+   "runtime_s": 12428.8,
+   "train_records": 25605,
+   "train_chars": 182632908,
+   "finished": "2026-12-25 17:47:14",
+   "eval_loss": 2.073791265487671,
+   "delivered": {
+    "adapter": "last",
+    "eval_loss": 2.073791265487671
+   }
+  },
+  "sft_v4": {
+   "run": "arcana-8b-v4-sft-lora-r64",
+   "method": "LoRA bf16 adapters — NOT full fine-tuning",
+   "train_loss": 0.5280841446916262,
+   "eval_perplexity": 1.771,
+   "steps": 1200,
+   "runtime_s": 4719.6,
+   "train_records": 15236,
+   "train_chars": 44726966,
+   "finished": "2026-12-25 20:43:16",
+   "eval_loss": 0.5717152953147888,
+   "delivered": {
+    "adapter": "last",
+    "eval_loss": 0.5717152953147888
+   }
+  }
+ }
 }
