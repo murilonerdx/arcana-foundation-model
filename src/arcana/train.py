@@ -145,9 +145,23 @@ def train(cfg: dict, smoke: int = 0) -> dict:
                           flush=True)
                     control.should_training_stop = True
 
+    class EvalOnSave(TrainerCallback):
+        """Unsloth's patched training loop never runs the periodic evaluation (measured 2026-12-25: args had
+        eval_strategy=steps/eval_steps=100, yet no eval_loss was logged by step 215). Evaluate at every checkpoint
+        save instead, so eval_loss is tracked and Patience can stop the run."""
+        trainer = None
+
+        def on_save(self, a, state, control, **kw):
+            if self.trainer is not None:
+                m = self.trainer.evaluate()
+                print(f"eval @ step {state.global_step}: eval_loss={m.get('eval_loss')}", flush=True)
+
+    eval_cb = EvalOnSave()
     cbs = [Log()]
-    if va is not None and not smoke and cfg["early_stopping_patience"]:
-        cbs.append(Patience(cfg["early_stopping_patience"]))
+    if va is not None and not smoke:
+        cbs.append(eval_cb)
+        if cfg["early_stopping_patience"]:
+            cbs.append(Patience(cfg["early_stopping_patience"]))
     trainer = UnslothTrainer(model=model, tokenizer=tok, train_dataset=tr, eval_dataset=va if not smoke else None,
                              args=args, callbacks=cbs, **trainer_kw)
     if cfg["stage"] == "sft":  # loss only on assistant answers
@@ -155,6 +169,7 @@ def train(cfg: dict, smoke: int = 0) -> dict:
 
         trainer = train_on_responses_only(trainer, instruction_part="<|im_start|>user\n",
                                           response_part="<|im_start|>assistant\n")
+    eval_cb.trainer = trainer
 
     # resume only from complete checkpoints; a save interrupted mid-way leaves a folder without trainer_state.json
     # (moved aside, never deleted)
