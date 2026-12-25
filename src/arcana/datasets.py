@@ -75,6 +75,15 @@ def cmd_cpt(args) -> int:
                     continue
                 if r.get("verdict") in excl:
                     bad_audit[(r["doc_id"], r["page"])] = (r["verdict"], r.get("method"))
+    # --holdout-from: every document trains (none is held out whole); only the pages behind the grounded
+    # test questions (gold page +-1) are held out, and they form val.jsonl -> an honest unseen-text eval loss
+    holdout = set()
+    for hp in (args.holdout_from or "").split(","):
+        if hp and Path(hp).exists():
+            for l in open(hp, encoding="utf-8"):
+                it = json.loads(l)
+                if it.get("gold_doc") is not None:
+                    holdout.update((it["gold_doc"], it["gold_page"] + o) for o in (-1, 0, 1))
     seen_pages, stats = set(), defaultdict(int)
     writers = {s: (out / f"{s}.jsonl").open("w", encoding="utf-8") for s in SPLIT}
     doc_split = {}
@@ -83,8 +92,9 @@ def cmd_cpt(args) -> int:
         if e.get("private") or is_private(pages[0].get("rel_path", "")):
             stats["skipped_private_docs"] += 1
             continue
-        s = split_of(doc_id)
+        s = "train" if holdout else split_of(doc_id)
         doc_split[doc_id] = s
+        held, held_pages = [], []
         buf, buf_pages = [], []
         for p in sorted(pages, key=lambda x: x["page"]):
             if p["quality"] < args.min_quality or p["chars"] < 200:
@@ -100,6 +110,11 @@ def cmd_cpt(args) -> int:
                 stats["dropped_duplicate_pages"] += 1
                 continue
             seen_pages.add(h)
+            if (doc_id, p["page"]) in holdout:
+                held.append(clean_page(p["text"]))
+                held_pages.append(p["page"])
+                stats["holdout_pages"] += 1
+                continue
             buf.append(clean_page(p["text"]))
             buf_pages.append(p["page"])
             if sum(len(x) for x in buf) >= args.chars_per_record:
@@ -115,11 +130,17 @@ def cmd_cpt(args) -> int:
                                          "categories": e.get("categories", [])}, ensure_ascii=False) + "\n")
             stats[f"{s}_records"] += 1
             stats[f"{s}_chars"] += sum(len(x) for x in buf)
+        if held:
+            writers["val"].write(json.dumps({"text": "\n\n".join(held), "doc_id": doc_id, "title": e.get("title"),
+                                             "pages": held_pages, "source": e.get("source") or "corpus",
+                                             "license": e.get("license"), "categories": e.get("categories", []),
+                                             "holdout": "grounded_test"}, ensure_ascii=False) + "\n")
+            stats["val_records"] += 1
     for w in writers.values():
         w.close()
     manifest = {
         "version": args.version, "type": "continued_pretraining", "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "params": {"min_quality": args.min_quality, "exclude_verdicts": args.exclude_verdicts, "chars_per_record": args.chars_per_record, "split": SPLIT,
+        "params": {"min_quality": args.min_quality, "exclude_verdicts": args.exclude_verdicts, "holdout_from": args.holdout_from, "chars_per_record": args.chars_per_record, "split": SPLIT,
                    "split_salt": "arcana-split-v1"},
         "transformations": ["exclude private docs", "drop pages quality<min or <200 chars",
                             "exact page dedupe (md5 of folded first 2000 chars)", "de-hyphenation",
@@ -227,6 +248,7 @@ def main(argv=None) -> int:
     c.add_argument("--min-quality", type=float, default=0.6)
     c.add_argument("--chars-per-record", type=int, default=6000)
     c.add_argument("--force", action="store_true")
+    c.add_argument("--holdout-from", default="", help="eval jsonl(s) with gold_doc/gold_page: hold out only those pages")
     c.add_argument("--exclude-verdicts", default="", help="OCR-audit verdicts to drop, e.g. garbage,empty")
     s = sub.add_parser("sft")
     s.add_argument("--rag", default="data/rag")

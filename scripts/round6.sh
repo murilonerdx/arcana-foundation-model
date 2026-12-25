@@ -37,7 +37,7 @@ bench sft_v3 $M/arcana-8b-v3-sft-lora-r64/lora
 # 2. CPT second pass on clean pages
 [ -f "$DS/cpt_v3/manifest.json" ] || python3 -m arcana.datasets cpt --extracted "$N/04_EXTRACTED_TEXT,$R/02_WEB_HARVEST/text" \
     --catalog "$N/02_INVENTORY/catalog.jsonl,$R/02_WEB_HARVEST/catalog.jsonl" --out "$DS" --version cpt_v3 \
-    --min-quality 0.7 --exclude-verdicts garbage,empty --force
+    --min-quality 0.7 --exclude-verdicts garbage,empty --holdout-from "$GT" --force
 python3 -c "import json;print('cpt_v3', json.load(open('$DS/cpt_v3/manifest.json'))['stats'])"
 [ -f "$N/08_TRAINING/arcana-8b-v3-cpt-lora-r64/result.json" ] || python3 -m arcana.train --config configs/train_cpt_v3.json --root "$N"
 bench cpt_v3 $M/arcana-8b-v3-cpt-lora-r64/lora
