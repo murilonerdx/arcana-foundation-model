@@ -57,11 +57,12 @@ def cmd_cpt(args) -> int:
            for e in (json.loads(l) for l in open(c, encoding="utf-8") if l.strip()) if e.get("sha256")}
     docs = defaultdict(list)
     for f in sorted(f for d in args.extracted.split(",") for f in Path(d).glob("*.jsonl")):  # corpus + web harvest
-        if f.name == "extract_log.jsonl":
+        if f.name in ("extract_log.jsonl", "ocr_audit.jsonl"):  # logs, not pages
             continue
         for l in f.open(encoding="utf-8"):
             p = json.loads(l)
-            docs[p["doc_id"]].append(p)
+            if "text" in p:  # page records only
+                docs[p["doc_id"]].append(p)
     seen_pages, stats = set(), defaultdict(int)
     writers = {s: (out / f"{s}.jsonl").open("w", encoding="utf-8") for s in SPLIT}
     doc_split = {}

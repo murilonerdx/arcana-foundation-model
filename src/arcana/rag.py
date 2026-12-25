@@ -84,10 +84,12 @@ def build(args) -> int:
            for e in (json.loads(l) for l in open(c, encoding="utf-8") if l.strip()) if e.get("sha256")}
     pages = []
     for f in sorted(f for d in args.extracted.split(",") for f in Path(d).glob("*.jsonl")):  # corpus + web harvest
-        if f.name == "extract_log.jsonl":
+        if f.name in ("extract_log.jsonl", "ocr_audit.jsonl"):  # logs, not pages
             continue
         for l in f.open(encoding="utf-8"):
-            pages.append(json.loads(l))
+            r = json.loads(l)
+            if "text" in r:  # page records only
+                pages.append(r)
     # private documents (personal readings of real people) never enter the index
     pages = [p for p in pages if not cat.get(p["doc_id"], {}).get("private", True) and not is_private(p.get("rel_path", ""))]
     chunks = chunk_pages(pages)
