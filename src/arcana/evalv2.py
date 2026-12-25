@@ -60,6 +60,7 @@ def cmd_recall(a) -> int:
            **{f"recall_page@{k}": round(hit_page[k] / n, 3) for k in a.k}}
     print(json.dumps(res, indent=1))
     if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return 0
 
@@ -75,6 +76,7 @@ def cmd_answer(a) -> int:
     r = Retriever(a.index) if a.mode == "rag" else None
     items = read_jsonl(a.grounded)[: a.limit or None]
     out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     done = {x["id"] for x in read_jsonl(out)} if out.exists() else set()
     tok.padding_side = "left"
     with out.open("a", encoding="utf-8") as f:
@@ -158,6 +160,7 @@ def cmd_judge(a) -> int:
     for r, raw in zip(rows, raws):
         r["judge"] = parse_judge(raw)
     out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -189,6 +192,7 @@ def cmd_gate(a) -> int:
                    "violations not higher AND hallucination rate not >2pp higher"}
     print(json.dumps(res, indent=1))
     if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return 0 if passed else 2
 
