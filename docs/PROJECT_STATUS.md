@@ -72,7 +72,7 @@ After upload completes: `rclone check`, then notebook 03 on A100 (one session): 
 
 | Mode | Model | Rule |
 |---|---|---|
-| Research (with sources) | ARCANA v3 (SFT) | lowest hallucination with correctness ≥ 3.5 |
+| Research (with sources) | ARCANA v4 (SFT) + answer verifier | lowest hallucination with correctness ≥ 3.5 |
 | Closed-book | ARCANA CPT v3 | best bench v2 mean, violations ≤ base |
 
 | Run | Records | Train loss | Eval loss | Steps | Hours |
