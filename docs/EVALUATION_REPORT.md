@@ -126,3 +126,51 @@ ARCANA is served as **one base model + two adapters, chosen by mode**:
   traps intact; below the +0.05 promotion margin and the 4 "general" items dropped one (n too small to conclude).
 Open issues: closed-book gain is small; general-ability check has only 4 items (needs a larger general set);
 the v3 SFT stopped early at step 600/1056 due to the (now fixed) double-counted early stopping.
+
+## Latest results (auto-generated)
+
+<!-- AUTO:LEADERBOARD:START -->
+### Closed-book bench v2 (149 items, no retrieval)
+
+| Model | Mean | Violations |
+|---|---|---|
+| **ARCANA CPT v2** | 0.560 | 1.3% |
+| Qwen3-8B (base) | 0.536 | 1.3% |
+
+By tradition (keyword score, 0–1):
+
+| Tradition | ARCANA CPT v2 | Qwen3-8B (base) |
+|---|---|---|
+| Alchemy | 0.47 | **0.84** |
+| Astrology / natural magic | 0.80 | **1.00** |
+| Qabalah | **0.51** | 0.32 |
+| Enochian | **0.43** | 0.20 |
+| General | 0.96 | **0.96** |
+| Golden Dawn | 0.15 | **0.26** |
+| Grimoires | **0.48** | 0.39 |
+| Hekate | **0.58** | 0.25 |
+| Hermeticism | **0.64** | 0.61 |
+| Liber Loagaeth | **0.62** | 0.50 |
+| Method | **0.73** | 0.57 |
+| Modern occultism | 0.26 | **0.30** |
+| Tarot | 0.50 | **0.80** |
+| Theurgy | **0.45** | 0.41 |
+
+### Research mode, with sources (594 held-out questions, judged by Qwen3-14B)
+
+| Model | Correctness (0–5) | Faithfulness (0–5) | Hallucination | Abstain |
+|---|---|---|---|---|
+| Qwen3-8B (base) | 3.281 | 3.258 | 56.9% | 0.5% |
+| ARCANA v3 (SFT) | 3.682 | 4.249 | 16.8% | 10.8% |
+
+### Closed-book bench v1 (32 items, historical)
+
+| Model | Mean |
+|---|---|
+| ARCANA CPT v2 | 0.502 |
+| Qwen3-8B (base) | 0.476 |
+| ARCANA v3 (SFT) | 0.316 |
+| ARCANA v2 (CPT+SFT) | 0.268 |
+
+_Generated from `results/leaderboard.json` by `scripts/update_docs.py`. Keyword scores are a coarse proxy; differences under ~0.05 are noise. Judge scores come from an LLM, not human review._
+<!-- AUTO:LEADERBOARD:END -->

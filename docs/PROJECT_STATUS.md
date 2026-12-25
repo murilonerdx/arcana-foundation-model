@@ -64,3 +64,15 @@ After upload completes: `rclone check`, then notebook 03 on A100 (one session): 
 2. Read this file, `NEXT_STEPS.md`, `DECISIONS.md`, `ERRORS.md`.
 3. On Colab open the notebooks from GitHub (File → Open notebook → GitHub). All outputs persist in Drive `ASTARON_NEXUS/`;
    training resumes from the latest checkpoint in `09_CHECKPOINTS/<RUN>` automatically.
+
+## Latest results (auto-generated)
+
+<!-- AUTO:SERVING:START -->
+### Serving decision (by the numbers)
+
+| Mode | Model | Rule |
+|---|---|---|
+| Research (with sources) | ARCANA v3 (SFT) | lowest hallucination with correctness ≥ 3.5 |
+| Closed-book | ARCANA CPT v2 | best bench v2 mean, violations ≤ base |
+
+<!-- AUTO:SERVING:END -->

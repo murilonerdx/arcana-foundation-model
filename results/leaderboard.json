@@ -1,0 +1,146 @@
+{
+ "_note": "Single source of truth for published ARCANA numbers. Measured values only, aggregate counts, no document text. Updated by `python -m arcana.report merge`; charts, README, docs and HF cards are generated from it.",
+ "models": {
+  "base": {
+   "label": "Qwen3-8B (base)",
+   "color": "#f47230",
+   "badge": "Q",
+   "kind": "base",
+   "round": 0
+  },
+  "cpt_v2": {
+   "label": "ARCANA CPT v2",
+   "color": "#66d4bd",
+   "badge": "✦",
+   "kind": "cpt",
+   "round": 4,
+   "adapter": "10_MODELS/arcana-8b-v2-cpt-lora-r64/lora",
+   "hf_repo": "arcana-8b-v2-cpt-lora"
+  },
+  "sft_v2": {
+   "label": "ARCANA v2 (CPT+SFT)",
+   "color": "#84b9f3",
+   "badge": "✦",
+   "kind": "sft",
+   "round": 4,
+   "adapter": "10_MODELS/arcana-8b-v2-sft-lora-r64/lora"
+  },
+  "sft_v3": {
+   "label": "ARCANA v3 (SFT)",
+   "color": "#84b9f3",
+   "badge": "✦",
+   "kind": "sft",
+   "round": 5,
+   "adapter": "lost (Drive full, round 5)",
+   "hf_repo": "arcana-8b-v3-sft-lora"
+  },
+  "cpt_v3": {
+   "label": "ARCANA CPT v3",
+   "color": "#00b894",
+   "badge": "✦",
+   "kind": "cpt",
+   "round": 6,
+   "adapter": "10_MODELS/arcana-8b-v3-cpt-lora-r64/lora",
+   "hf_repo": "arcana-8b-v3-cpt-lora"
+  },
+  "sft_v4": {
+   "label": "ARCANA v4 (SFT)",
+   "color": "#257de0",
+   "badge": "✦",
+   "kind": "sft",
+   "round": 6,
+   "adapter": "10_MODELS/arcana-8b-v4-sft-lora-r64/lora",
+   "hf_repo": "arcana-8b-v4-sft-lora"
+  }
+ },
+ "bench_v1": {
+  "_about": "arcana_bench_v1, 32 items, keyword score, closed-book",
+  "base": {
+   "mean": 0.476
+  },
+  "cpt_v2": {
+   "mean": 0.502
+  },
+  "sft_v3": {
+   "mean": 0.316
+  },
+  "sft_v2": {
+   "mean": 0.268
+  }
+ },
+ "bench_v2": {
+  "_about": "arcana_bench_v2, 149 items in 14 categories, keyword score, closed-book",
+  "base": {
+   "mean": 0.536,
+   "violations": 0.013,
+   "by_category": {
+    "alquimia": 0.84,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.317,
+    "enochiano": 0.205,
+    "geral": 0.962,
+    "golden_dawn": 0.264,
+    "grimorios": 0.391,
+    "hekate": 0.25,
+    "hermetismo": 0.609,
+    "liber_loagaeth": 0.5,
+    "metodo": 0.567,
+    "ocultismo_moderno": 0.298,
+    "taro": 0.8,
+    "teurgia": 0.405
+   }
+  },
+  "cpt_v2": {
+   "mean": 0.56,
+   "violations": 0.013,
+   "by_category": {
+    "alquimia": 0.47,
+    "astrologia_magia_natural": 0.8,
+    "cabala": 0.51,
+    "enochiano": 0.43,
+    "geral": 0.96,
+    "golden_dawn": 0.15,
+    "grimorios": 0.48,
+    "hekate": 0.58,
+    "hermetismo": 0.64,
+    "liber_loagaeth": 0.62,
+    "metodo": 0.73,
+    "ocultismo_moderno": 0.26,
+    "taro": 0.5,
+    "teurgia": 0.45
+   }
+  }
+ },
+ "grounded": {
+  "_about": "594 held-out questions, answers from retrieved passages (BM25+e5+bge-reranker), judged by Qwen3-14B",
+  "base": {
+   "correctness": 3.281,
+   "faithfulness": 3.258,
+   "hallucination_rate": 0.569,
+   "abstain_rate": 0.005
+  },
+  "sft_v3": {
+   "correctness": 3.682,
+   "faithfulness": 4.249,
+   "hallucination_rate": 0.168,
+   "abstain_rate": 0.108
+  }
+ },
+ "grounded_verified": {
+  "_about": "same answers after arcana.verify drops sentences without cross-encoder support (threshold 0.2)"
+ },
+ "recall": {
+  "_about": "retrieval recall on the grounded set",
+  "rerank": {
+   "doc@1": 0.581,
+   "doc@4": 0.778,
+   "doc@10": 0.816
+  }
+ },
+ "serving": {
+  "research": "sft_v3",
+  "closed_book": "cpt_v2"
+ },
+ "history": [],
+ "_colors": "Color follows the model family (validated slots 1-3, all pairs): base orange, CPT aqua, SFT blue; older versions use a lighter step of the same hue. Each bar is named directly, so identity never relies on color alone."
+}

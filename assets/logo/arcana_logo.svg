@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>ARCANA</title>
+  <rect width="512" height="512" fill="#14110d"/>
+  <circle cx="256.0" cy="256.0" r="226" fill="none" stroke="#d4af37" stroke-width="8"/>
+  <circle cx="256.0" cy="256.0" r="206" fill="none" stroke="#8c7328" stroke-width="3"/>
+  <polyline points="256.00,68.00 439.29,297.83 174.43,425.38 109.02,138.78 402.98,138.78 337.57,425.38 72.71,297.83 256.00,68.00" fill="none" stroke="#d4af37" stroke-width="6" stroke-linejoin="round"/>
+  <polyline points="194.00,326.00 256.00,164.00 318.00,326.00" fill="none" stroke="#d4af37" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="218.00" y1="274.00" x2="294.00" y2="274.00" stroke="#d4af37" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="256.0" cy="138.0" r="7" fill="#d4af37"/>
+</svg>

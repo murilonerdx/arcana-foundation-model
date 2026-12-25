@@ -84,7 +84,12 @@ for m in sft_v3 sft_v4; do
   [ -f "$EV/${m}_verified_judged.summary.json" ] || python3 -m arcana.evalv2 judge --grounded "$GT" \
       --answers "$EV/${m}_verified_answers.jsonl" --out "$EV/${m}_verified_judged.jsonl" --teacher $TEACHER
 done
+# round report (aggregate numbers only) -> leaderboard, charts, docs, GitHub, Hugging Face
+T=$N/08_TRAINING
+python3 -m arcana.report collect --eval-dir "$EV" --round 6 --out "$EV/report.json" \
+  --train cpt_v3=$T/arcana-8b-v3-cpt-lora-r64/result.json --train sft_v4=$T/arcana-8b-v4-sft-lora-r64/result.json
 mkdir -p "$N/11_EVALUATION/v6" && cp "$EV"/* "$N/11_EVALUATION/v6/"
+if [ -n "${GH_TOKEN:-}" ] || [ -n "${HF_TOKEN:-}" ]; then bash scripts/publish.sh "$EV/report.json" || echo "PUBLISH_FAILED"; fi
 for f in "$EV"/*_bench_v2.json; do python3 -c "import json;d=json.load(open('$f'));print(d['label'],d['mean_score'],d['violation_rate'],d['by_type'])"; done
 for f in "$EV"/*judged.summary.json; do echo "$f"; cat "$f"; done; cat "$EV"/*.verify.json
 echo ROUND6_DONE

@@ -87,3 +87,7 @@ desktop.ini
 .idea/
 .vscode/
 *.iml
+!hf/org-card/*.png
+!assets/logo/*.png
+.claude/scheduled_tasks.lock
+.claude/worktrees/
