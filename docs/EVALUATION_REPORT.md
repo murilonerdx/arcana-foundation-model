@@ -70,3 +70,32 @@ RAG retrieval (same index for both): recall_doc@1 0.463, @4 0.665, @10 0.754; re
 2. Add false-premise / unanswerable items (from the bench "trap" style, generated from passages) with the correct correction.
 3. Filter teacher Q&A: drop page-dependent questions, answers < 40 chars, and off-topic documents.
 4. Mix ~15% general Portuguese instruction data as a regression guard; lower LR (1e-4 → 5e-5), 1 epoch.
+
+## Round 3 — ARCANA-8B-v3 (SFT on the v2 CPT adapter, data sft_v3), 2026-12-25
+
+sft_v3 (8,300 records): raft 3,524 · closed (no source attribution) 2,087 · general 1,413 · abstain 475 · ocr_fix 402 ·
+false-premise 266. Page/passage-dependent questions filtered. SFT eval_loss 0.566 → 0.528 (best step 500); the run
+stopped at step 600 because early stopping counted the same step twice (fixed in `c9a59eb`).
+
+| Metric | Base | v2 | v3 | CPT adapter only |
+|---|---|---|---|---|
+| Bench mean (closed-book, n=32) | 0.476 | 0.268 | 0.316 | **0.502** |
+| Bench violation rate | 0.031 | 0.094 | 0.062 | 0.031 |
+| Bench trap items | 0.889 | 0.333 | 0.444 | 0.889 |
+| Bench general items (n=4) | 1.00 | 0.75 | 0.75 | 0.75 |
+| Grounded correctness (0–5) | 2.835 | 2.860 | 2.682 | — |
+| Grounded faithfulness (0–5) | 3.017 | 4.354 | **4.576** | — |
+| Grounded hallucination rate | 60.3% | 13.8% | **9.3%** | — |
+| Grounded abstain rate | 2.2% | 34.0% | 45.1% | — |
+
+CPT-only by category (base → CPT): enochiano 0.26→0.375 · liber_loagaeth 0.5→0.625 · hermetismo 0.479→0.563 ·
+grimorios 0.417→0.542 · metodo 0.167→0.334 · teurgia 0.167→0.334 · alquimia 0.75→0.472 · geral 1.0→0.75.
+
+**Gate: v3 NOT promoted.** Findings:
+- The **CPT stage helps** closed-book domain knowledge (0.476 → 0.502, same violation rate, traps intact);
+  the **SFT stage is what degrades** closed-book answers (v2 0.268, v3 0.316). Round-4 ablation (SFT without CPT)
+  was cancelled as no longer informative.
+- With sources, SFT makes the model much more faithful (hallucination 60% → 9%) but it abstains on 45%.
+- **Eval flaw found:** the grounded eval gave the model passages cut at 700 characters (chunks are 450–1,600),
+  so many abstentions may be correct refusals. Round 5 re-measures base and v3 with full passages + reranker.
+- Bench is 32 items with keyword scoring: differences under ~0.05 are noise.
