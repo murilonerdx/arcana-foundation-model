@@ -42,6 +42,8 @@ docs/              project status, architecture, decisions, registries, errors
 4. Run `notebooks/02_treino_arcana_8b_qlora.ipynb` with `SMOKE_TEST=True`, then the real run.
 
 Status and how to resume: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
+Map of the whole system (pipeline, studies, formulas, models, tools, data, file locations):
+[`docs/PROJECT_MAP.md`](docs/PROJECT_MAP.md).
 
 ## License
 
