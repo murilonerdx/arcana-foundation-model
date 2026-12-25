@@ -169,6 +169,7 @@ By tradition (keyword score, 0–1):
 | Model | Correctness (0–5) | Faithfulness (0–5) | Hallucination | Abstain |
 |---|---|---|---|---|
 | Qwen3-8B (base) | 3.281 | 3.258 | 56.9% | 0.5% |
+| Qwen3-14B | 3.377 | 3.522 | 48.1% | 2.5% |
 | ARCANA v3 (SFT) | 3.682 | 4.249 | 16.8% | 10.8% |
 | ARCANA v4 (SFT) | 3.682 | 4.052 | 21.0% | 5.7% |
 | ARCANA v4 (SFT) + verifier | 3.672 | 4.069 | 20.5% | 6.4% |

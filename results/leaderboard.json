@@ -455,6 +455,13 @@
    "faithfulness": 4.052,
    "hallucination_rate": 0.21,
    "abstain_rate": 0.057
+  },
+  "qwen3_14b": {
+   "n": 594,
+   "correctness": 3.377,
+   "faithfulness": 3.522,
+   "hallucination_rate": 0.481,
+   "abstain_rate": 0.025
   }
  },
  "grounded_verified": {
@@ -496,6 +503,13 @@
     "bench_v2:sft_v4=0.485",
     "grounded:sft_v4=3.682",
     "grounded_verified:sft_v4=3.672"
+   ]
+  },
+  {
+   "round": 6,
+   "collected": "2026-12-25 22:55:03",
+   "changes": [
+    "grounded:qwen3_14b=3.377"
    ]
   }
  ],
