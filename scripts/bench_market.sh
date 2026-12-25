@@ -42,8 +42,8 @@ done
 # (4-bit weights: bf16 14B + reranker + 6k context does not fit a 40 GB A100; Mistral Small 24B left out here)
 for row in "qwen3_14b Qwen/Qwen3-14B"; do
   set -- $row; lab=$1; hf=$2
-  [ -f "$EV/${lab}_grounded_judged.summary.json" ] && continue
-  [ -f "$EV/${lab}_grounded_answers.jsonl" ] || python3 -m arcana.evalv2 answer --model "$hf" --index "$RAG" \
+  grep -qs '"n": [1-9]' "$EV/${lab}_grounded_judged.summary.json" && continue
+  [ -s "$EV/${lab}_grounded_answers.jsonl" ] || python3 -m arcana.evalv2 answer --model "$hf" --index "$RAG" \
       --grounded "$GT" --out "$EV/${lab}_grounded_answers.jsonl" --rerank 30 --excerpt-chars 1600 --load-in-4bit \
       || { echo "MARKET_FAILED grounded $lab"; continue; }
   python3 -m arcana.evalv2 judge --grounded "$GT" --answers "$EV/${lab}_grounded_answers.jsonl" \
