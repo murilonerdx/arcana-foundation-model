@@ -329,7 +329,7 @@ def run(args) -> int:
             title = c.get("title") or "fonte"
             u = rnd.random()
             if u < args.p_closed:  # closed-book: internalize knowledge, keep attribution
-                a = re.sub(r"(?i)segundo o (texto|trecho)", f"segundo {title}", x["a"])
+                a = re.sub(r"(?i)segundo o (texto|trecho)", lambda _m: f"segundo {title}", x["a"])  # lambda: titles may contain backslashes
                 recs.append({"messages": [{"role": "system", "content": SYSTEM_CLOSED},
                                           {"role": "user", "content": x["q"]},
                                           {"role": "assistant", "content": a}], "kind": "closed"})
@@ -353,7 +353,7 @@ def run(args) -> int:
                 stats["fmt_abstain"] += 1
             else:
                 n = ctx.index(c) + 1
-                ans = re.sub(r"(?i)segundo o (texto|trecho)", f"segundo a fonte [{n}]", x["a"])
+                ans = re.sub(r"(?i)segundo o (texto|trecho)", lambda _m: f"segundo a fonte [{n}]", x["a"])
                 if f"[{n}]" not in ans:
                     ans = f"{ans} [{n}]"
                 stats["fmt_raft"] += 1
