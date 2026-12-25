@@ -22,6 +22,9 @@ it receives retrieved passages (RAG) and answers in Portuguese, citing them as `
 
 > ⚠️ Private research release. Not for public redistribution until the owner authorizes it.
 
+> **Archived.** The weights of this adapter were lost in a storage incident during round 5; this card keeps its
+> measured results as a reference. The serving research adapter is now `arcana-8b-v4-sft-lora`.
+
 ## Model details
 
 | | |

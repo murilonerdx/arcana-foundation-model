@@ -5,7 +5,7 @@ colorFrom: yellow
 colorTo: gray
 sdk: static
 pinned: false
-short_description: Research models for Western esotericism on Qwen3-8B
+short_description: Research models for Western esotericism (8B, LoRA + RAG)
 ---
 
 ![ARCANA — research models for Western esotericism](https://huggingface.co/spaces/arcana-foundation/README/resolve/main/banner_en.png)
@@ -25,12 +25,18 @@ answer with citations. Answers are in Portuguese; sources are in Portuguese, Eng
 - **Measure before promoting.** Every version goes through a closed-book benchmark and a grounded evaluation on
   documents never seen in training. Only measured numbers are published.
 
-**Models** (private for now)
+**Models** (weights private for now)
 
-| Repository | Mode | Method |
-|---|---|---|
-| `arcana-8b-v3-sft-lora` | Research (with sources, RAG) | LoRA r64: CPT + SFT (`sft_v3`) |
-| `arcana-8b-v2-cpt-lora` | Closed-book (no sources) | LoRA r64: continued pre-training (CPT) |
+| Repository | Base | Mode | Method | Status |
+|---|---|---|---|---|
+| `arcana-8b-v4-sft-lora` | Qwen3-8B | Research (with sources, RAG) | LoRA r64: CPT v3 + SFT (`sft_v4`, 15,236 examples) | **serving** (research) |
+| `arcana-8b-v3-cpt-lora` | Qwen3-8B | Closed-book (no sources) | LoRA r64: two CPT passes (25,605 clean records) | **serving** (closed-book) |
+| `arcana-8b-v2-cpt-lora` | Qwen3-8B | Closed-book | LoRA r64: first CPT pass | archived |
+| `arcana-llama8b-v1-cpt-lora` | Llama 3.1 8B Instruct | Closed-book | LoRA r64: CPT on the round-6 data | 🔄 training (round 7) |
+| `arcana-llama8b-v1-sft-lora` | Llama 3.1 8B Instruct | Research | LoRA r64: CPT + SFT (`sft_v5`) | ⏳ queued (round 7) |
+
+`arcana-8b-v3-sft-lora` (round 5) is kept as a reference in the tables, but its weights were lost in a storage
+incident and it can no longer be served.
 
 ---
 
@@ -155,26 +161,42 @@ LLM judge, not from human review. The general-ability check had only 4 items in 
 5. **Reranker gain.** A cross-encoder (`BAAI/bge-reranker-v2-m3`, top-30) raised doc@4 from 0.665 to 0.778 and page@4
    from 0.577 to 0.715. Together with full passages, v3 reached correctness 3.68 vs 3.28 for the base, with under a
    third of its hallucinations (16.8% vs 56.9%).
+6. **Round 6: research mode beats a model twice its size.** With the same retrieval, ARCANA v4 (8B) hallucinates in
+   21.0% of answers vs 48.1% for Qwen3-14B, with higher correctness (3.68 vs 3.38) and faithfulness (4.05 vs 3.52).
+   (Qwen3-14B ran in 4-bit to fit a 40 GB A100.)
+7. **Round 6: closed-book is the weak spot.** The second CPT pass lifted bench v2 from 0.536 (base) to 0.600, and
+   Enochian to 0.61, second only to Mistral Small 24B (0.68). But every market model from Llama 3.1 8B up scores
+   higher overall, and Golden Dawn (0.20) and alchemy (0.42, base 0.84) remain weak.
+8. **Round 6: more SFT data is not automatically better.** `sft_v4` (15k examples) abstained less than `sft_v3`
+   (5.7% vs 10.8%) and hallucinated more (21.0% vs 16.8%). The answer verifier barely helped (20.5%). Round 7
+   drops the OCR-repair task and doubles abstain and false-premise examples (`sft_v5`).
 
 ---
 
 ## 🛠️ Roadmap
 
-**Round 6 (running)**
-- Second CPT pass on **clean pages only** (drops pages the OCR audit marked as garbage or empty), continuing CPT v2.
-- SFT over **~15k chunks** (`sft_v4`).
-- **Bench v2 with 149 items**, including 22 general items for a stronger check of general ability.
+**Round 6 (done):** second CPT pass on clean pages, `sft_v4`, bench v2 (149 items) against six market models,
+research mode against Qwen3-14B. Results above.
+
+**Round 7 (running now): base-model test.** The base limits closed-book knowledge, so the exact round-6 data is
+trained on **Llama 3.1 8B Instruct** (0.618 before training vs 0.536 for Qwen3-8B), with the rebalanced `sft_v5`.
+Same benches and judge, so the result compares directly with the Qwen-based ARCANA and the market. The better base
+continues.
 
 **Next**
-- **Qwen3-14B** as a larger base model.
-- **Per-tradition adapters**, starting with an **Enochian pilot**.
-- **ARCANA-VL**: reading manuscripts and early printed books (CATMuS data + page/transcription pairs).
-- **GGUF / Ollama** export for local use.
+1. Push the 8B generalist further (Golden Dawn and alchemy data, table-to-text for correspondence tables, re-OCR).
+2. **Merge** the best adapter into the weights: ARCANA-8B as a standalone model (bf16, GGUF, AWQ).
+3. **Specialist adapters** on that model: ceremonial ritual (Enochian, Goetia, Shem angels, Olympic spirits), with a
+   **ritual builder** that reproduces documented procedures step by step from the sources (altar, implements, signs,
+   invocations, closing), never invented; **astrology** with a deterministic ephemeris engine (tropical, traditional
+   and Vedic charts) where the model interprets and never calculates; later tarot, Hermeticism, Qabalah and Hekate.
+4. **A 14B model last**, once the 8B line is complete.
+5. **GGUF / Ollama** export for local use.
 
 ---
 
 **License.** ARCANA by Astaron Eremita. Adapters under MIT, attribution required ("ARCANA by Astaron Eremita").
-Base model Qwen3-8B under Apache-2.0. Training documents and datasets are **not** distributed: many are third-party
+Base models: Qwen3-8B under Apache-2.0; Llama 3.1 8B under the Llama 3.1 Community License (Built with Llama). Training documents and datasets are **not** distributed: many are third-party
 copyrighted works. Code: [github.com/murilonerdx/arcana-foundation-model](https://github.com/murilonerdx/arcana-foundation-model).
 
 *Research aid on the history and doctrines of esoteric traditions. Not religious, medical, legal or financial advice.*
