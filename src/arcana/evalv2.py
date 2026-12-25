@@ -115,7 +115,12 @@ def bench_vllm(a) -> int:
     from .evaluate import SYSTEM, run_benchmark
 
     items = [json.loads(l) for l in open(a.bench, encoding="utf-8") if l.strip()]
-    llm = LLM(model=a.model, max_model_len=4096, gpu_memory_utilization=0.88, enable_prefix_caching=True)
+    kw = {}
+    if a.quantization:
+        kw["quantization"] = a.quantization  # e.g. fp8: a 24B model in bf16 does not fit a 40 GB A100
+    if a.mistral_format:
+        kw.update(tokenizer_mode="mistral", config_format="mistral", load_format="mistral")
+    llm = LLM(model=a.model, max_model_len=4096, gpu_memory_utilization=0.88, enable_prefix_caching=True, **kw)
     tok = llm.get_tokenizer()
 
     def chat(q):
@@ -261,6 +266,8 @@ def main(argv=None) -> int:
     b.add_argument("--load-in-4bit", action="store_true")
     b.add_argument("--backend", default="unsloth", choices=["unsloth", "vllm"])
     b.add_argument("--max-new", type=int, default=450)
+    b.add_argument("--quantization", default="", help="vLLM online quantization, e.g. fp8 (vllm backend)")
+    b.add_argument("--mistral-format", action="store_true", help="load Mistral-native checkpoints (vllm backend)")
     g = sub.add_parser("gate")
     for k in ("base_bench", "new_bench", "base_grounded", "new_grounded"):
         g.add_argument(f"--{k.replace('_', '-')}", required=True)

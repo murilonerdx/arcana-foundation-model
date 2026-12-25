@@ -19,26 +19,28 @@ BENCH=benchmarks/arcana_bench_v2.jsonl
 TEACHER=Qwen/Qwen3-14B-AWQ
 mkdir -p "$EV"
 
-# label  HF id  (labels must match results/leaderboard.json -> models)
+# label  HF id  [extra vLLM args]   (labels must match results/leaderboard.json -> models)
+# The Colab A100 may be the 40 GB card: Mistral Small 24B runs in fp8 (online quantization), noted in the results.
 MARKET=(
   "qwen3_14b        Qwen/Qwen3-14B"
   "qwen3_32b        Qwen/Qwen3-32B-AWQ"
   "llama31_8b       meta-llama/Llama-3.1-8B-Instruct"
   "gemma3_12b       google/gemma-3-12b-it"
-  "mistral_small_24b mistralai/Mistral-Small-3.2-24B-Instruct-2506"
+  "mistral_small_24b mistralai/Mistral-Small-3.2-24B-Instruct-2506 --quantization fp8 --mistral-format"
   "phi4_14b         microsoft/phi-4"
 )
 for row in "${MARKET[@]}"; do
-  set -- $row; lab=$1; hf=$2
+  set -- $row; lab=$1; hf=$2; shift 2; extra=("$@")
   out="$EV/${lab}_bench_v2.json"
   [ -f "$out" ] && { echo "skip $lab (done)"; continue; }
   echo "== market bench $lab ($hf)"
-  python3 -m arcana.evalv2 bench --backend vllm --model "$hf" --bench $BENCH --out "$out" --label "$lab" \
+  python3 -m arcana.evalv2 bench --backend vllm --model "$hf" --bench $BENCH --out "$out" --label "$lab" "${extra[@]}" \
     || echo "MARKET_FAILED $lab"
 done
 
-# research mode (with sources) for the two strongest open models of comparable size: same retrieval, same judge
-for row in "qwen3_14b Qwen/Qwen3-14B" "mistral_small_24b mistralai/Mistral-Small-3.2-24B-Instruct-2506"; do
+# research mode (with sources) for the strongest open model of comparable size: same retrieval, same judge
+# (Mistral Small 24B is left out here: the research-mode runner loads bf16 weights, which do not fit 40 GB)
+for row in "qwen3_14b Qwen/Qwen3-14B"; do
   set -- $row; lab=$1; hf=$2
   [ -f "$EV/${lab}_grounded_judged.summary.json" ] && continue
   [ -f "$EV/${lab}_grounded_answers.jsonl" ] || python3 -m arcana.evalv2 answer --model "$hf" --index "$RAG" \
