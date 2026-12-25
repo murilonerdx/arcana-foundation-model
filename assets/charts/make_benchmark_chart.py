@@ -1,93 +1,124 @@
-"""Benchmark comparison figure for ARCANA (measured numbers only, from docs/EVALUATION_REPORT.md).
+"""ARCANA benchmark cards (measured numbers only, from docs/EVALUATION_REPORT.md).
 
-    python assets/charts/make_benchmark_chart.py   ->  assets/charts/arcana_benchmark.png
-Palette: dark surface; base model = neutral gray (reference), v2 orange, v3 aqua, CPT blue
-(validated with the dataviz validator: lightness, chroma, CVD, contrast all PASS).
+    python assets/charts/make_benchmark_chart.py
+      -> assets/charts/arcana_benchmark.png            (both cards stacked)
+         assets/charts/arcana_closed_book.png          (card 1)
+         assets/charts/arcana_research_mode.png        (card 2)
+
+Style: white card on a light-gray backdrop, sorted bars, value inside the bar, model name rotated
+below with a small badge. Colors follow the model, never its rank (validated light-mode slots).
 """
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
-BG, PANEL = "#14121c", "#1c1a26"
-INK, INK2, GRID = "#efefef", "#9c9c9c", "#2e2b3a"
-C = {"base": "#8a8a8a", "v2": "#e76624", "v3": "#00a888", "cpt": "#338ced"}
-GOLD = "#d9b45a"
+OUT = Path(__file__).parent
+BACK, CARD = "#e6e6ea", "#ffffff"
+INK, INK2, GRID = "#191919", "#666666", "#e9e9ee"
+MODELS = {  # name -> (color, badge text, badge color)
+    "Qwen3-8B (base)": ("#f47230", "Q", "#f47230"),
+    "ARCANA CPT": ("#6a4ce2", "✦", "#6a4ce2"),
+    "ARCANA v3 (SFT)": ("#257de0", "✦", "#257de0"),
+    "ARCANA v2 (CPT+SFT)": ("#00a888", "✦", "#00a888"),
+}
+plt.rcParams.update({"font.family": "DejaVu Sans"})
 
-plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": INK2,
-                     "xtick.color": INK2, "ytick.color": INK2})
-fig = plt.figure(figsize=(16, 9), dpi=150, facecolor=BG)
+
+def card(fig, rect, title, subtitle):
+    x, y, w, h = rect
+    fig.patches.append(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.006",
+                                      transform=fig.transFigure, fc=CARD, ec="#d9d9df", lw=1, zorder=-10))
+    fig.text(x + 0.03, y + h - 0.045, title, fontsize=19, fontweight="bold", color=INK)
+    fig.text(x + 0.03, y + h - 0.075, subtitle, fontsize=11.5, color=INK2, wrap=True)
+    fig.text(x + w - 0.03, y + h - 0.045, "✦ ARCANA Foundation", fontsize=11, color=INK, ha="right",
+             fontweight="bold")
 
 
-def panel(ax, title, sub):
-    ax.set_facecolor(PANEL)
+def axes(fig, rect, ymax):
+    ax = fig.add_axes(rect)
+    ax.set_facecolor(CARD)
     for s in ax.spines.values():
         s.set_visible(False)
-    ax.grid(axis="y", color=GRID, lw=0.8)
-    ax.set_axisbelow(True)
-    ax.tick_params(length=0, labelsize=11)
-    ax.set_title(title, loc="left", fontsize=15, fontweight="bold", color=INK, pad=28)
-    ax.text(0, 1.035, sub, transform=ax.transAxes, fontsize=10.5, color=INK2)
-
-
-def bars(ax, xs, vals, cols, fmt, ymax):
-    for x, v, c in zip(xs, vals, cols):
-        ax.add_patch(FancyBboxPatch((x - 0.32, 0), 0.64, v, boxstyle="round,pad=0,rounding_size=0.06",
-                                    mutation_aspect=ymax / 6, fc=c, ec="none"))
-        ax.text(x, v + ymax * 0.02, fmt(v), ha="center", va="bottom", fontsize=12.5, fontweight="bold", color=INK)
     ax.set_ylim(0, ymax)
+    ax.yaxis.set_major_locator(plt.MaxNLocator(6))
+    ax.grid(axis="y", color=GRID, lw=1)
+    ax.set_axisbelow(True)
+    ax.tick_params(length=0, labelleft=False, labelbottom=False)
+    return ax
 
 
-# header
-fig.text(0.04, 0.94, "ARCANA-8B · Benchmark", fontsize=26, fontweight="bold", color=INK)
-fig.text(0.04, 0.905, "Qwen3-8B + LoRA trained on Hermeticism, alchemy, theurgy, grimoires, Qabalah, Golden Dawn and Enochian",
-         fontsize=12, color=INK2)
-fig.text(0.96, 0.94, "✦", fontsize=26, color=GOLD, ha="right")
+def bar(ax, x, v, color, label, width=0.62, ymax=1.0):
+    ax.add_patch(FancyBboxPatch((x - width / 2, 0), width, v, boxstyle="round,pad=0,rounding_size=0.05",
+                                mutation_aspect=ymax / 5, fc=color, ec="none"))
+    ax.text(x, v * 0.5 if v > ymax * 0.12 else v + ymax * 0.03, label, ha="center", va="center",
+            fontsize=13, fontweight="bold", color="white" if v > ymax * 0.12 else INK)
 
-# A: closed-book
-ax = fig.add_axes([0.04, 0.14, 0.27, 0.66])
-panel(ax, "Closed-book (no retrieval)", "Knowledge bench · 32 items · higher is better")
-names = ["Qwen3-8B\nbase", "ARCANA\nv2 (CPT+SFT)", "ARCANA\nv3 (SFT)", "ARCANA\nCPT"]
-vals = [0.476, 0.268, 0.316, 0.502]
-bars(ax, range(4), vals, [C["base"], C["v2"], C["v3"], C["cpt"]], lambda v: f"{v:.3f}", 0.62)
-ax.set_xticks(range(4), names, fontsize=10.5)
-ax.set_xlim(-0.6, 3.6)
-ax.text(3, 0.57, "best", ha="center", fontsize=12, fontweight="bold", color=GOLD)
 
-# B: grounded scores
-ax = fig.add_axes([0.38, 0.14, 0.30, 0.66])
-panel(ax, "With sources (research / RAG)", "594 questions · Qwen3-14B judge · score 1–5 · higher is better")
-groups = ["Correctness", "Faithfulness to sources"]
-base, v3 = [3.281, 3.258], [3.682, 4.249]
-for i in range(2):
-    bars(ax, [i * 2.4], [base[i]], [C["base"]], lambda v: f"{v:.2f}", 5.0)
-    bars(ax, [i * 2.4 + 0.8], [v3[i]], [C["v3"]], lambda v: f"{v:.2f}", 5.0)
-ax.set_xticks([0.4, 2.8], groups, fontsize=11.5)
-ax.set_xlim(-0.6, 3.8)
-ax.text(2.8, 4.72, f"+{(4.249 / 3.258 - 1) * 100:.0f}%", ha="center", fontsize=13, fontweight="bold", color=GOLD)
-ax.text(0.4, 4.0, f"+{(3.682 / 3.281 - 1) * 100:.0f}%", ha="center", fontsize=13, fontweight="bold", color=GOLD)
+def badge(ax, x, name, y=-0.07):
+    _, txt, col = MODELS[name]
+    ax.text(x, y, txt, transform=ax.get_xaxis_transform(), ha="center", va="center", fontsize=13,
+            fontweight="bold", color=col)
+    ax.text(x + 0.06, y - 0.07, name, transform=ax.get_xaxis_transform(), ha="right", va="top", rotation=30,
+            rotation_mode="anchor", fontsize=11.5, color=INK)
 
-# C: hallucination
-ax = fig.add_axes([0.75, 0.14, 0.21, 0.66])
-panel(ax, "Hallucination", "% answers with an invented fact · lower is better")
-bars(ax, [0, 1], [56.9, 16.8], [C["base"], C["v3"]], lambda v: f"{v:.1f}%", 70)
-ax.set_xticks([0, 1], ["Qwen3-8B\nbase", "ARCANA\nv3"], fontsize=10.5)
-ax.set_xlim(-0.6, 1.6)
-ax.text(0.5, 63, "3.4× fewer", ha="center", fontsize=14, fontweight="bold", color=GOLD)
 
-# legend
-items = [("Qwen3-8B base (reference)", C["base"]), ("ARCANA v2", C["v2"]), ("ARCANA v3 (research mode)", C["v3"]),
-         ("ARCANA CPT (closed-book mode)", C["cpt"])]
-x = 0.04
-for label, col in items:
-    fig.patches.append(FancyBboxPatch((x, 0.052), 0.012, 0.022, boxstyle="round,pad=0,rounding_size=0.003",
-                                      transform=fig.transFigure, fc=col, ec="none"))
-    fig.text(x + 0.018, 0.063, label, fontsize=11, color=INK, va="center")
-    x += 0.018 + len(label) * 0.0068 + 0.03
-fig.text(0.04, 0.018, "Measured numbers (rounds 3 and 5). Retrieval: BM25 + e5 + bge-reranker-v2-m3 cross-encoder, full passages. "
-         "Closed-book bench uses keyword scoring (coarse proxy). Bench v2 (149 items): round 6 running.",
-         fontsize=9, color=INK2)
+def closed_book(fig, rect):
+    x, y, w, h = rect
+    card(fig, rect, "ARCANA Closed-Book Knowledge",
+         "Knowledge bench without retrieval · 32 expert questions (Enochian, Hermetica, grimoires, alchemy, "
+         "Qabalah, theurgy) · keyword score × 100 · higher is better")
+    data = sorted([("ARCANA CPT", 50.2), ("Qwen3-8B (base)", 47.6), ("ARCANA v3 (SFT)", 31.6),
+                   ("ARCANA v2 (CPT+SFT)", 26.8)], key=lambda d: -d[1])
+    ax = axes(fig, [x + 0.04, y + 0.33 * h, w - 0.08, 0.44 * h], 60)
+    for i, (n, v) in enumerate(data):
+        bar(ax, i, v, MODELS[n][0], f"{v:.0f}", width=0.5, ymax=60)
+        badge(ax, i, n)
+    ax.set_xlim(-0.6, len(data) - 0.4)
 
-out = Path(__file__).with_name("arcana_benchmark.png")
-fig.savefig(out, facecolor=BG)
-print(out)
+
+def research_mode(fig, rect):
+    x, y, w, h = rect
+    card(fig, rect, "ARCANA Research Mode (with sources)",
+         "594 held-out questions answered from retrieved passages (BM25 + e5 + bge-reranker-v2-m3) · "
+         "judged by Qwen3-14B · bar height = share of the best possible score")
+    metrics = [("Correctness", 3.281, 3.682, 5, "{:.2f} / 5"), ("Faithfulness to sources", 3.258, 4.249, 5, "{:.2f} / 5"),
+               ("Hallucination-free answers", 43.1, 83.2, 100, "{:.0f}%")]
+    ax = axes(fig, [x + 0.04, y + 0.19 * h, w - 0.08, 0.56 * h], 100)
+    for g, (m, base, v3, mx, fmt) in enumerate(metrics):
+        cx = g * 3
+        bar(ax, cx - 0.4, base / mx * 100, MODELS["Qwen3-8B (base)"][0], fmt.format(base), width=0.7, ymax=100)
+        bar(ax, cx + 0.4, v3 / mx * 100, MODELS["ARCANA v3 (SFT)"][0], fmt.format(v3), width=0.7, ymax=100)
+        ax.text(cx, -0.04, m, transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=12.5,
+                color=INK, fontweight="bold")
+        gain = (v3 / base - 1) * 100
+        ax.text(cx + 0.4, v3 / mx * 100 + 4, f"+{gain:.0f}%", ha="center", fontsize=12, fontweight="bold",
+                color="#1a7f37")
+    ax.set_xlim(-1.2, 7.2)
+    for i, n in enumerate(["Qwen3-8B (base)", "ARCANA v3 (SFT)"]):
+        fx = x + 0.03 + i * 0.17
+        fig.patches.append(FancyBboxPatch((fx, y + 0.045 * h), 0.012, 0.024 * h / 0.45,
+                                          boxstyle="round,pad=0,rounding_size=0.003", transform=fig.transFigure,
+                                          fc=MODELS[n][0], ec="none"))
+        fig.text(fx + 0.018, y + 0.045 * h + 0.012 * h / 0.45, n, fontsize=11.5, color=INK, va="center")
+    fig.text(x + w - 0.03, y + 0.05 * h, "Hallucination rate: 56.9% → 16.8% (3.4× fewer)", fontsize=11.5,
+             color=INK2, ha="right")
+
+
+def render(name, builders, height):
+    fig = plt.figure(figsize=(16, height), dpi=150, facecolor=BACK)
+    n = len(builders)
+    gap, top = 0.035 / n * 2, 0.03
+    hh = (1 - top * 2 - gap * (n - 1)) / n
+    for i, b in enumerate(builders):
+        b(fig, (0.05, 1 - top - hh - i * (hh + gap), 0.90, hh))
+    fig.text(0.95, 0.008, "Measured numbers (ARCANA rounds 3 and 5). Keyword scoring is a coarse proxy. "
+             "Bench v2 (149 items) in progress.", fontsize=9, color=INK2, ha="right")
+    fig.savefig(OUT / name, facecolor=BACK)
+    plt.close(fig)
+    print(OUT / name)
+
+
+render("arcana_closed_book.png", [closed_book], 7.5)
+render("arcana_research_mode.png", [research_mode], 7.5)
+render("arcana_benchmark.png", [closed_book, research_mode], 14)
