@@ -150,11 +150,18 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         eval_strategy=steps/eval_steps=100, yet no eval_loss was logged by step 215). Evaluate at every checkpoint
         save instead, so eval_loss is tracked and Patience can stop the run."""
         trainer = None
+        best = None  # (eval_loss, step)
 
         def on_save(self, a, state, control, **kw):
             if self.trainer is not None:
                 m = self.trainer.evaluate()
-                print(f"eval @ step {state.global_step}: eval_loss={m.get('eval_loss')}", flush=True)
+                v = m.get("eval_loss")
+                print(f"eval @ step {state.global_step}: eval_loss={v}", flush=True)
+                if v is not None and (self.best is None or v < self.best[0]):
+                    # keep the best adapter outside the rotating checkpoints (save_total_limit deletes old ones)
+                    self.best = (v, state.global_step)
+                    self.trainer.model.save_pretrained(f"{cfg['model_dir']}/lora_best")
+                    tok.save_pretrained(f"{cfg['model_dir']}/lora_best")
 
     eval_cb = EvalOnSave()
     cbs = [Log()]
@@ -205,8 +212,21 @@ def train(cfg: dict, smoke: int = 0) -> dict:
     }
     Path(cfg["run_dir"], "smoke.json" if smoke else "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     if not smoke:
-        model.save_pretrained(f"{cfg['model_dir']}/lora")
-        tok.save_pretrained(f"{cfg['model_dir']}/lora")
+        # the delivered adapter is the one with the lowest eval_loss: the end of training, or the best
+        # checkpoint if training went past it (overfitting). The last state is always kept as lora_last.
+        model.save_pretrained(f"{cfg['model_dir']}/lora_last")
+        tok.save_pretrained(f"{cfg['model_dir']}/lora_last")
+        final_v = ev.get("eval_loss")
+        if eval_cb.best is not None and final_v is not None and eval_cb.best[0] < final_v:
+            import shutil
+            shutil.copytree(f"{cfg['model_dir']}/lora_best", f"{cfg['model_dir']}/lora", dirs_exist_ok=True)
+            res["delivered"] = {"adapter": "best", "step": eval_cb.best[1], "eval_loss": eval_cb.best[0],
+                                "final_eval_loss": final_v}
+        else:
+            model.save_pretrained(f"{cfg['model_dir']}/lora")
+            tok.save_pretrained(f"{cfg['model_dir']}/lora")
+            res["delivered"] = {"adapter": "last", "eval_loss": final_v}
+        Path(cfg["run_dir"], "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     print(json.dumps(res, indent=1))
     return res
 
