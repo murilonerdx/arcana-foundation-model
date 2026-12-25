@@ -50,7 +50,7 @@ def cmd_recall(a) -> int:
     hit_doc = defaultdict(int)
     hit_page = defaultdict(int)
     for it in items:
-        hits = r.search(it["question"], k=max(a.k))["hits"]
+        hits = r.search(it["question"], k=max(a.k), rerank=a.rerank)["hits"]
         for k in a.k:
             top = hits[:k]
             hit_doc[k] += any(h["doc_id"] == it["gold_doc"] for h in top)
@@ -86,7 +86,7 @@ def cmd_answer(a) -> int:
             texts, ctxs = [], []
             for it in part:
                 if r is not None:
-                    hits = r.search(it["question"], k=4)["hits"]
+                    hits = r.search(it["question"], k=a.k, rerank=a.rerank, excerpt_chars=a.excerpt_chars)["hits"]
                     src = "\n\n".join(f"[{j + 1}] {h['title']}, p. {h['page']}\n{h['excerpt']}" for j, h in enumerate(hits))
                     msgs = [{"role": "system", "content": SYSTEM_RAG},
                             {"role": "user", "content": f"Fontes:\n{src}\n\nPergunta: {it['question']}"}]
@@ -205,6 +205,7 @@ def main(argv=None) -> int:
     r.add_argument("--grounded", required=True)
     r.add_argument("--k", type=int, nargs="+", default=[1, 4, 10])
     r.add_argument("--out")
+    r.add_argument("--rerank", type=int, default=0, help="cross-encoder rerank of the top-N candidates")
     w = sub.add_parser("answer")
     w.add_argument("--model", required=True, help="HF id of base model or path to a LoRA adapter dir")
     w.add_argument("--index", required=True)
@@ -214,6 +215,9 @@ def main(argv=None) -> int:
     w.add_argument("--batch", type=int, default=16)
     w.add_argument("--limit", type=int, default=0)
     w.add_argument("--load-in-4bit", action="store_true")
+    w.add_argument("--rerank", type=int, default=0, help="cross-encoder rerank of the top-N candidates")
+    w.add_argument("--excerpt-chars", type=int, default=700, help="passage length shown to the model")
+    w.add_argument("--k", type=int, default=4)
     j = sub.add_parser("judge")
     j.add_argument("--grounded", required=True)
     j.add_argument("--answers", required=True)

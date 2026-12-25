@@ -144,7 +144,13 @@ class Retriever:
             self.dense = np.load(d / "dense.npy").astype("float32")
             self.enc = SentenceTransformer(self.meta["dense_model"])
 
-    def search(self, query: str, k: int = 5, min_score: float = 3.0, category: str | None = None) -> dict:
+    reranker = None
+    RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
+
+    def search(self, query: str, k: int = 5, min_score: float = 3.0, category: str | None = None,
+               rerank: int = 0, excerpt_chars: int = 700) -> dict:
+        """rerank=N: re-order the top-N fused candidates with a cross-encoder (GPU); excerpt_chars: passage length
+        given to the LLM (700 truncated ~half of the 450-1600 char chunks, often cutting the answer off)."""
         bm = self.bm.search(tokenize(query), k=100)
         fused: dict[int, float] = defaultdict(float)
         for r, (i, _) in enumerate(bm):  # reciprocal-rank fusion
@@ -157,13 +163,20 @@ class Retriever:
         order = sorted(fused, key=lambda i: -fused[i])
         if category:
             order = [i for i in order if any(c.startswith(category) for c in self.chunks[i]["categories"])]
+        if rerank:
+            if self.reranker is None:
+                from sentence_transformers import CrossEncoder
+                Retriever.reranker = CrossEncoder(self.RERANK_MODEL, max_length=512)
+            cand = order[:rerank]
+            scores = self.reranker.predict([(query, self.chunks[i]["text"][:1500]) for i in cand], batch_size=32)
+            order = [i for _, i in sorted(zip(scores, cand), key=lambda t: -t[0])]
         best_bm = bm[0][1] if bm else 0.0
         hits = []
         for i in order[:k]:
             c = self.chunks[i]
             hits.append({"doc_id": c["doc_id"], "title": c["title"], "author": c["author"], "page": c["page"],
                          "rel_path": c["rel_path"], "extraction": c["method"], "quality": c["quality"],
-                         "score": round(fused[i], 4), "excerpt": c["text"][:700]})
+                         "score": round(fused[i], 4), "excerpt": c["text"][:excerpt_chars]})
         return {"query": query, "evidence": "sufficient" if best_bm >= min_score and hits else "insufficient",
                 "best_bm25": round(best_bm, 2), "hits": hits}
 
