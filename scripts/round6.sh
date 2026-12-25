@@ -28,7 +28,7 @@ if [ ! -f "$RAG/index_meta.json" ]; then
     python3 -m arcana.rag build --extracted "$N/04_EXTRACTED_TEXT,$R/02_WEB_HARVEST/text" \
       --catalog "$N/02_INVENTORY/catalog.jsonl,$R/02_WEB_HARVEST/catalog.jsonl" --out "$RAG" --dense
     cat "$RAG/index_meta.json"
-    cp "$RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$N/12_RAG/"
+    # not persisted to Drive: ~0.7 GB on a 15 GB Drive; it is rebuilt in ~25 min when a new VM needs it
   fi
 fi
 bench() {
