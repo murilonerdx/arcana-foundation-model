@@ -39,14 +39,23 @@ for row in "${MARKET[@]}"; do
 done
 
 # research mode (with sources) for the strongest open model of comparable size: same retrieval, same judge
-# (Mistral Small 24B is left out here: the research-mode runner loads bf16 weights, which do not fit 40 GB)
+# (4-bit weights: bf16 14B + reranker + 6k context does not fit a 40 GB A100; Mistral Small 24B left out here)
 for row in "qwen3_14b Qwen/Qwen3-14B"; do
   set -- $row; lab=$1; hf=$2
   [ -f "$EV/${lab}_grounded_judged.summary.json" ] && continue
   [ -f "$EV/${lab}_grounded_answers.jsonl" ] || python3 -m arcana.evalv2 answer --model "$hf" --index "$RAG" \
-      --grounded "$GT" --out "$EV/${lab}_grounded_answers.jsonl" --rerank 30 --excerpt-chars 1600 \
+      --grounded "$GT" --out "$EV/${lab}_grounded_answers.jsonl" --rerank 30 --excerpt-chars 1600 --load-in-4bit \
       || { echo "MARKET_FAILED grounded $lab"; continue; }
   python3 -m arcana.evalv2 judge --grounded "$GT" --answers "$EV/${lab}_grounded_answers.jsonl" \
       --out "$EV/${lab}_grounded_judged.jsonl" --teacher $TEACHER || echo "MARKET_FAILED judge $lab"
 done
+python3 - <<'PY' || true
+# free Colab's local disk (not Drive): public market checkpoints are re-downloadable; ARCANA, base and judge are kept
+from huggingface_hub import scan_cache_dir
+keep = {"unsloth/Qwen3-8B", "Qwen/Qwen3-14B-AWQ", "BAAI/bge-reranker-v2-m3", "intfloat/multilingual-e5-small"}
+info = scan_cache_dir()
+revs = [rev.commit_hash for r in info.repos if r.repo_type == "model" and r.repo_id not in keep for rev in r.revisions]
+if revs:
+    s = info.delete_revisions(*revs); print("freed GB", round(s.expected_freed_size / 1e9, 1)); s.execute()
+PY
 echo MARKET_DONE
