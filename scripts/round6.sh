@@ -15,7 +15,18 @@ BENCH=benchmarks/arcana_bench_v2.jsonl
 GT=$DS/grounded_test_v1/grounded_test.jsonl
 M=$N/10_MODELS
 mkdir -p "$EV"
-[ -f "$RAG/index_meta.json" ] || { mkdir -p "$RAG"; cp "$N/12_RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$RAG/"; }
+# RAG index: the last full copy lived on the deleted runtime's local disk (Drive copy was incomplete when
+# Drive was full). Rebuild (BM25 on CPU + e5 dense on GPU, deterministic) and persist a copy to Drive.
+if [ ! -f "$RAG/index_meta.json" ]; then
+  if [ -f "$N/12_RAG/index_meta.json" ] && [ -f "$N/12_RAG/dense.npy" ]; then
+    mkdir -p "$RAG"; cp "$N/12_RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$RAG/"
+  else
+    python3 -m arcana.rag build --extracted "$N/04_EXTRACTED_TEXT,$R/02_WEB_HARVEST/text" \
+      --catalog "$N/02_INVENTORY/catalog.jsonl,$R/02_WEB_HARVEST/catalog.jsonl" --out "$RAG" --dense
+    cat "$RAG/index_meta.json"
+    cp "$RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$N/12_RAG/"
+  fi
+fi
 bench() { [ -f "$EV/$1_bench_v2.json" ] || python3 -m arcana.evalv2 bench --model "$2" --bench $BENCH --out "$EV/$1_bench_v2.json" --label $1; }
 
 # 1. baselines on the larger bench (cheap: ~5 min each)
