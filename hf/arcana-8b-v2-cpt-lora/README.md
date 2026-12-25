@@ -17,11 +17,7 @@ tags:
 
 # ARCANA-8B-v2-cpt — CPT LoRA (closed-book mode, no sources)
 
-**PT** — Adaptador LoRA de pré-treino continuado (CPT) do projeto ARCANA sobre Qwen3-8B, com corpus de esoterismo
-ocidental (hermetismo, alquimia, teurgia, magia cerimonial, grimórios, Cabala, Golden Dawn, sistema enoquiano).
-Usado no modo **sem fontes** (closed-book).
-
-**EN** — ARCANA continued-pre-training LoRA adapter on Qwen3-8B, trained on a Western-esotericism corpus.
+ARCANA continued-pre-training LoRA adapter on Qwen3-8B, trained on a Western-esotericism corpus.
 Used in **closed-book mode** (questions answered without retrieved sources).
 
 > ⚠️ Private research release. Not for public redistribution until the owner authorizes it.
@@ -47,8 +43,8 @@ Used in **closed-book mode** (questions answered without retrieved sources).
 | Trap items (fabrication bait) | 0.889 | 0.889 |
 | General items (n=4) | 1.00 | 0.75 |
 
-By category (base → CPT): enochiano 0.26→0.375 · liber_loagaeth 0.5→0.625 · hermetismo 0.479→0.563 ·
-grimorios 0.417→0.542 · metodo 0.167→0.334 · teurgia 0.167→0.334 · alquimia 0.75→0.472 · geral 1.0→0.75.
+By category (base → CPT): Enochian 0.26→0.375 · Liber Loagaeth 0.5→0.625 · Hermeticism 0.479→0.563 ·
+grimoires 0.417→0.542 · method 0.167→0.334 · theurgy 0.167→0.334 · alchemy 0.75→0.472 · general 1.0→0.75.
 
 The gain (+0.026) is **below** the project's +0.05 promotion margin and within bench noise; it is served because
 it is the best closed-book option measured and keeps the base's violation rate and trap behaviour. The SFT adapters
@@ -91,7 +87,7 @@ and switched per request with `model.set_adapter(...)`.
 
 - Small, noisy evaluation: **32 bench items, keyword scoring** (expansion to 149 items pending); the general-ability
   check has 4 items and dropped one. No LLM-judge or human review of closed-book answers yet.
-- Alquimia items dropped (0.75 → 0.47). Closed-book answers can still confabulate; prefer research mode with sources
+- Alchemy items dropped (0.75 → 0.47). Closed-book answers can still confabulate; prefer research mode with sources
   for anything that needs a citation.
 - Research aid on the history and doctrines of esoteric traditions; not religious, medical, legal or financial advice.
 - Training data includes third-party documents; the data is **not** distributed and is not covered by this license.

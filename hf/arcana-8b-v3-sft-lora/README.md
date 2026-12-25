@@ -17,11 +17,7 @@ tags:
 
 # ARCANA-8B-v3 — SFT LoRA (research mode, with sources)
 
-**PT** — Adaptador LoRA de pesquisa do projeto ARCANA para esoterismo ocidental (hermetismo, alquimia, teurgia,
-magia cerimonial, grimórios, Cabala, Golden Dawn, sistema enoquiano), sobre Qwen3-8B. Feito para responder
-**com fontes**: recebe passagens recuperadas (RAG) e responde em português citando-as como `[n]`.
-
-**EN** — ARCANA research LoRA adapter for Western esotericism, on top of Qwen3-8B. Built to answer **with sources**:
+ARCANA research LoRA adapter for Western esotericism, on top of Qwen3-8B. Built to answer **with sources**:
 it receives retrieved passages (RAG) and answers in Portuguese, citing them as `[n]`.
 
 > ⚠️ Private research release. Not for public redistribution until the owner authorizes it.
@@ -35,7 +31,7 @@ it receives retrieved passages (RAG) and answers in Portuguese, citing them as `
 | Training | Stage 1: continued pre-training (CPT) on the domain corpus = [`arcana-8b-v2-cpt-lora`](https://huggingface.co/arcana-foundation/arcana-8b-v2-cpt-lora); stage 2: SFT of the **same adapter** on `sft_v3` (8,300 records), lr 5e-5, best step 500 of 600 (SFT eval_loss 0.566 → 0.528) |
 | `sft_v3` mix | RAFT-style answers with passages 3,524 · closed-book (no source attribution) 2,087 · general Portuguese instructions 1,413 · abstain 475 · OCR fix 402 · false premise 266 |
 | Run id | `arcana-8b-v3-sft-lora-r64` |
-| Languages | Portuguese (answers); sources in PT/EN/LA |
+| Languages | Portuguese (answers); sources in Portuguese, English and Latin |
 
 ## Evaluation (measured)
 

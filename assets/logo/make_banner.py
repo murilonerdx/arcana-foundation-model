@@ -52,7 +52,7 @@ def main():
     d.text((520, 135), "ARCANA", font=font(150), fill=GOLD)
     d.line([(525, 315), (1420, 315)], fill=GOLD_DIM, width=2)
     d.text((525, 335), "Research models for Western esotericism", font=font(40), fill=(225, 210, 170))
-    d.text((525, 390), "Modelos de pesquisa em esoterismo ocidental  ·  Qwen3-8B + LoRA + RAG",
+    d.text((525, 390), "Qwen3-8B  ·  LoRA  ·  retrieval with citations",
            font=font(28), fill=(170, 150, 105))
     im.save(OUT / "arcana_banner.png", optimize=True)
     print("wrote", OUT / "arcana_banner.png")
