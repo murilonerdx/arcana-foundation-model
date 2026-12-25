@@ -29,3 +29,44 @@ Raw answers: Drive `ASTARON_NEXUS/11_EVALUATION/base_Qwen3-8B-unsloth-bnb-4bit_b
 - Keyword scoring is still a coarse proxy; numbers above are not a quality claim.
 
 TODO: add document-grounded items drawn from the **test split** documents (RAG retrieval recall@k, citation correctness).
+
+## v2 run — ARCANA-8B-v2 (CPT + SFT LoRA r64 on Qwen3-8B) vs base, 2026-12-25
+
+Measured on Colab A100. Bench = `arcana_bench_v1` (32 items, closed-book). Grounded = `grounded_test_v1`
+(594 questions from **test-split documents never seen in training**, answered with RAG top-k, judged 0–5 by
+Qwen3-14B-AWQ). Raw files: Drive `ASTARON_NEXUS/11_EVALUATION/v2/` (`base_*`, `candidate_*`, `gate.json`, `recall.json`).
+
+| Metric | Base Qwen3-8B | ARCANA-8B-v2 | Δ |
+|---|---|---|---|
+| Grounded correctness (0–5) | 2.835 | 2.860 | +0.025 |
+| Grounded faithfulness to source (0–5) | 3.017 | **4.354** | **+1.34** |
+| Grounded hallucination rate | 60.3% | **13.8%** | **−46.5 pp** |
+| Grounded abstain rate | 2.2% | 34.0% | +31.8 pp |
+| Bench mean (closed-book) | 0.476 | 0.268 | **−0.208** |
+| Bench violation rate | 0.031 | 0.094 | +0.063 |
+| Bench "geral" (regression guard) | 1.00 | 0.75 | −0.25 |
+
+Bench by category (base → v2): alquimia 0.75→0.00 · cabala 0.25→0.00 · enochiano 0.26→0.19 · golden_dawn 0.40→0.40 ·
+grimorios 0.417→0.417 · hekate 1.0→0.5 · hermetismo 0.479→0.146 · liber_loagaeth 0.5→0.125 · metodo 0.167→0.333 ·
+teurgia 0.167→0.0 · trap 0.889→0.333.
+
+RAG retrieval (same index for both): recall_doc@1 0.463, @4 0.665, @10 0.754; recall_page@4 0.577.
+
+**Gate: NOT promoted** (bench gain −0.208, general drop 0.25, more violations; only the hallucination check passed).
+
+### Diagnosis (from the saved answers)
+- **With sources (RAG) the model got much more faithful**: hallucination 60% → 14%, faithfulness +1.34. It abstains a lot
+  (34%) — partly correct refusals, partly over-caution; correctness unchanged.
+- **Without sources it confabulates with fake citations**: e.g. "segundo Liber_V_vel_Reguli, Dee apresenta a tradução
+  completa do Liber Loagaeth na página 10" (invented source/page); accepts false premises (Kybalion as "antigo egípcio";
+  base correctly said 1908). Cause: the SFT *closed-book* format rewrote "segundo o texto" into "segundo <title>",
+  teaching the model to cite sources from memory; no false-premise or "I don't know" examples in closed mode; short,
+  sometimes trivial or page-dependent teacher Q&A; no general-instruction data mixed in (general ability dropped).
+- Training itself behaved: CPT eval_loss 2.169 (one epoch, 964 steps); SFT eval_loss 0.587 → 0.560 (best step 600),
+  early-stopped at 900, best model restored.
+
+### Fix plan (round 3, SFT only, from the v2 CPT adapter)
+1. No closed-book attribution: closed-book answers never name a source; citations only when a passage is given.
+2. Add false-premise / unanswerable items (from the bench "trap" style, generated from passages) with the correct correction.
+3. Filter teacher Q&A: drop page-dependent questions, answers < 40 chars, and off-topic documents.
+4. Mix ~15% general Portuguese instruction data as a regression guard; lower LR (1e-4 → 5e-5), 1 epoch.

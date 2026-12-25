@@ -1,6 +1,6 @@
 # PROJECT STATUS — ASTARON NEXUS / ARCANA
 
-_Last update: 2026-12-24_
+_Last update: 2026-12-25_
 
 ## Done (with evidence)
 - Local diagnostic of the user's PC (code-only machine): RTX 3070 8 GB, Python 3.11.9, torch 2.11+cu128, git 2.52.
@@ -24,6 +24,16 @@ _Last update: 2026-12-24_
   recall@k, gate), notebook `03_pipeline_v2.ipynb`. Bug fixed: BM25 index pickled as `__main__.BM25` could not be loaded.
 - OCR evidence: RapidOCR produced garbage on red/italic lines of a real page (audit flags it); 0.835 char-similarity on clean pages.
 - NOT yet verified on GPU: vLLM OCR models, vLLM teacher, Unsloth training script (APIs may need adjustment on first run).
+
+## v2 run (2026-12-24/25, Colab A100) — done, with evidence
+- OCR: PaddleOCR-VL on all scanned pages, Chandra 2 redo on 17,067 hard pages (Hebrew pages 269 → 771; empty "( )" 9,573 → 25).
+- RAG index: 235,559 chunks / 105,842 pages / 1,526 docs (corpus + web harvest), BM25 + e5-small dense.
+- Datasets: cpt_v2; sft_v2 10,420 train / 480 val; grounded_test_v1 594 questions (test split).
+- Training: CPT eval_loss 2.169; SFT eval_loss 0.587 → 0.560 (best step 600, early stop 900).
+- Final eval: **not promoted** (see EVALUATION_REPORT). With RAG: hallucination 60% → 14%. Closed-book: worse (fake citations).
+- Incidents fixed: private folder flag (E-PRIVACY-ASTRAL), Drive quota full (new files after ~02:00 not persisted; final eval
+  re-run on local disk with `scripts/final_eval_local.sh`; owner approved permanent deletion of 09_CHECKPOINTS and of the
+  Drive copies of 900 text-layer books whose originals are on the PC).
 
 ## In progress
 - Corpus upload to Drive (rclone, background on the user's PC; speed 0.15–2 MB/s, ETA hours).
