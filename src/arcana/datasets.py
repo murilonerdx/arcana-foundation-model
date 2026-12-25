@@ -63,6 +63,18 @@ def cmd_cpt(args) -> int:
             p = json.loads(l)
             if "text" in p:  # page records only
                 docs[p["doc_id"]].append(p)
+    bad_audit = {}  # (doc_id, page) -> verdict, for pages the OCR audit judged unusable
+    excl = {v for v in (args.exclude_verdicts or "").split(",") if v}
+    for d in args.extracted.split(","):
+        ap = Path(d) / "ocr_audit.jsonl"
+        if excl and ap.exists():
+            for l in ap.open(encoding="utf-8", errors="replace"):
+                try:
+                    r = json.loads(l)
+                except json.JSONDecodeError:
+                    continue
+                if r.get("verdict") in excl:
+                    bad_audit[(r["doc_id"], r["page"])] = (r["verdict"], r.get("method"))
     seen_pages, stats = set(), defaultdict(int)
     writers = {s: (out / f"{s}.jsonl").open("w", encoding="utf-8") for s in SPLIT}
     doc_split = {}
@@ -77,6 +89,11 @@ def cmd_cpt(args) -> int:
         for p in sorted(pages, key=lambda x: x["page"]):
             if p["quality"] < args.min_quality or p["chars"] < 200:
                 stats["dropped_low_quality_pages"] += 1
+                continue
+            # audit verdicts predate the re-OCR: drop only pages still holding the text that was audited
+            ba = bad_audit.get((doc_id, p["page"]))
+            if ba and ba[1] == p.get("method"):
+                stats[f"dropped_audit_{ba[0]}"] += 1
                 continue
             h = hashlib.md5(fold(p["text"])[:2000].encode()).hexdigest()
             if h in seen_pages:
@@ -102,7 +119,7 @@ def cmd_cpt(args) -> int:
         w.close()
     manifest = {
         "version": args.version, "type": "continued_pretraining", "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "params": {"min_quality": args.min_quality, "chars_per_record": args.chars_per_record, "split": SPLIT,
+        "params": {"min_quality": args.min_quality, "exclude_verdicts": args.exclude_verdicts, "chars_per_record": args.chars_per_record, "split": SPLIT,
                    "split_salt": "arcana-split-v1"},
         "transformations": ["exclude private docs", "drop pages quality<min or <200 chars",
                             "exact page dedupe (md5 of folded first 2000 chars)", "de-hyphenation",
@@ -210,6 +227,7 @@ def main(argv=None) -> int:
     c.add_argument("--min-quality", type=float, default=0.6)
     c.add_argument("--chars-per-record", type=int, default=6000)
     c.add_argument("--force", action="store_true")
+    c.add_argument("--exclude-verdicts", default="", help="OCR-audit verdicts to drop, e.g. garbage,empty")
     s = sub.add_parser("sft")
     s.add_argument("--rag", default="data/rag")
     s.add_argument("--out", default="data/datasets")

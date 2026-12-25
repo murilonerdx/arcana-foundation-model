@@ -1,0 +1,59 @@
+#!/bin/bash
+# Round 6: (1) bench v2 (149 items) baselines, (2) CPT second pass on clean pages, (3) SFT over 15k chunks,
+# (4) evaluation: bench v2 for every model + grounded (rerank, full passages) for the new SFT.
+# Steps are skipped when their output exists: safe to re-run after an interruption.
+set -euo pipefail
+cd /content/arcana
+export PYTHONPATH=src
+N=/content/drive/MyDrive/ASTARON_NEXUS
+R=/content/drive/MyDrive/ASTARON_RAW
+DS=$N/07_DATASETS
+RAG=/content/rag_local
+EV=/content/eval_v6
+TEACHER=Qwen/Qwen3-14B-AWQ
+BENCH=benchmarks/arcana_bench_v2.jsonl
+GT=$DS/grounded_test_v1/grounded_test.jsonl
+M=$N/10_MODELS
+mkdir -p "$EV"
+[ -f "$RAG/index_meta.json" ] || { mkdir -p "$RAG"; cp "$N/12_RAG/"{chunks.jsonl,index_meta.json,bm25.pkl,dense.npy} "$RAG/"; }
+bench() { [ -f "$EV/$1_bench_v2.json" ] || python3 -m arcana.evalv2 bench --model "$2" --bench $BENCH --out "$EV/$1_bench_v2.json" --label $1; }
+
+# 1. baselines on the larger bench (cheap: ~5 min each)
+bench base unsloth/Qwen3-8B
+bench cpt_v2 $M/arcana-8b-v2-cpt-lora-r64/lora
+bench sft_v3 $M/arcana-8b-v3-sft-lora-r64/lora
+
+# 2. CPT second pass on clean pages
+[ -f "$DS/cpt_v3/manifest.json" ] || python3 -m arcana.datasets cpt --extracted "$N/04_EXTRACTED_TEXT,$R/02_WEB_HARVEST/text" \
+    --catalog "$N/02_INVENTORY/catalog.jsonl,$R/02_WEB_HARVEST/catalog.jsonl" --out "$DS" --version cpt_v3 \
+    --min-quality 0.7 --exclude-verdicts garbage,empty --force
+python3 -c "import json;print('cpt_v3', json.load(open('$DS/cpt_v3/manifest.json'))['stats'])"
+[ -f "$N/08_TRAINING/arcana-8b-v3-cpt-lora-r64/result.json" ] || python3 -m arcana.train --config configs/train_cpt_v3.json --root "$N"
+bench cpt_v3 $M/arcana-8b-v3-cpt-lora-r64/lora
+
+# 3. SFT data over 15k chunks (first 6k reuse the cached teacher generations) + SFT
+mkdir -p "$DS/sft_v4"
+[ -f "$DS/sft_v4/gen_cache.jsonl" ] || cp "$DS/sft_v3/gen_cache.jsonl" "$DS/sft_v4/gen_cache.jsonl"
+[ -f "$DS/sft_v4/false_cache.jsonl" ] || cp "$DS/sft_v3/false_cache.jsonl" "$DS/sft_v4/false_cache.jsonl"
+[ -f "$DS/sft_v4/general_cache.jsonl" ] || cp "$DS/sft_v3/general_cache.jsonl" "$DS/sft_v4/general_cache.jsonl"
+[ -f "$DS/sft_v4/manifest.json" ] || python3 -m arcana.sftgen --rag "$RAG" --out "$DS" --teacher $TEACHER --judge \
+    --version sft_v4 --split train --n-chunks 15000 --filter-questions --closed-no-attribution --p-false 0.15 --general 1500
+cp "$DS/sft_v3_val/val.jsonl" "$DS/sft_v4/val.jsonl"
+python3 - "$DS/sft_v4/train.jsonl" <<'PY'
+import json, sys, collections
+c = collections.Counter(json.loads(l)["kind"] for l in open(sys.argv[1], encoding="utf-8"))
+print("sft_v4 kinds", dict(c), "total", sum(c.values()))
+PY
+[ -f "$N/08_TRAINING/arcana-8b-v4-sft-lora-r64/result.json" ] || python3 -m arcana.train --config configs/train_sft_v4.json --root "$N"
+
+# 4. evaluation of the new SFT
+bench sft_v4 $M/arcana-8b-v4-sft-lora-r64/lora
+OPT="--rerank 30 --excerpt-chars 1600"
+[ -f "$EV/sft_v4_answers.done" ] || { python3 -m arcana.evalv2 answer --model "$M/arcana-8b-v4-sft-lora-r64/lora" --index "$RAG" \
+    --grounded "$GT" --out "$EV/sft_v4_grounded_answers.jsonl" --mode rag $OPT && touch "$EV/sft_v4_answers.done"; }
+[ -f "$EV/sft_v4_grounded_judged.summary.json" ] || python3 -m arcana.evalv2 judge --grounded "$GT" \
+    --answers "$EV/sft_v4_grounded_answers.jsonl" --out "$EV/sft_v4_grounded_judged.jsonl" --teacher $TEACHER
+mkdir -p "$N/11_EVALUATION/v6" && cp "$EV"/* "$N/11_EVALUATION/v6/"
+for f in "$EV"/*_bench_v2.json; do python3 -c "import json;d=json.load(open('$f'));print(d['label'],d['mean_score'],d['violation_rate'],d['by_type'])"; done
+cat "$EV/sft_v4_grounded_judged.summary.json"
+echo ROUND6_DONE

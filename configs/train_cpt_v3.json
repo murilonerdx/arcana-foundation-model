@@ -1,0 +1,13 @@
+{
+  "run": "arcana-8b-v3-cpt-lora-r64",
+  "stage": "cpt",
+  "base": "$ROOT/10_MODELS/arcana-8b-v2-cpt-lora-r64/lora",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/cpt_v3",
+  "ckpt_dir": "/content/ckpt/arcana-8b-v3-cpt-lora-r64",
+  "max_seq": 4096,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 1,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": true,
+  "_notes": "Round 6: second CPT pass continuing the v2 CPT adapter, on clean pages only (quality>=0.7, OCR-audit garbage/empty pages dropped unless re-OCR'd), half the LR."
+}

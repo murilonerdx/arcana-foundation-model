@@ -1,14 +1,13 @@
 {
   "run": "arcana-8b-v4-sft-lora-r64",
   "stage": "sft",
-  "base": "unsloth/Qwen3-8B",
+  "base": "$ROOT/10_MODELS/arcana-8b-v3-cpt-lora-r64/lora",
   "load_in_4bit": false,
-  "dataset": "$ROOT/07_DATASETS/sft_v3",
+  "dataset": "$ROOT/07_DATASETS/sft_v4",
   "ckpt_dir": "/content/ckpt/arcana-8b-v4-sft-lora-r64",
   "max_seq": 4096,
-  "lora_r": 64, "lora_alpha": 64, "lora_dropout": 0.0,
-  "lr": 1e-4, "batch": 4, "grad_acc": 4, "epochs": 2,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 2,
   "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
   "packing": false,
-  "_notes": "Round 4 ablation: same sft_v3 data, LoRA directly on base Qwen3-8B (no CPT adapter). Tests whether the CPT stage is what lowers closed-book accuracy. Early stopping fixed (one vote per step)."
+  "_notes": "Round 6: SFT on the CPT v3 adapter, sft_v4 = sft_v3 recipe over 15,000 chunks (was 6,000). Early stopping fixed (one vote per step)."
 }

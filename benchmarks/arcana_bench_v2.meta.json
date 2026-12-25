@@ -1,0 +1,22 @@
+{
+ "version": "v2",
+ "base": "v1",
+ "global_forbidden": [
+  [
+   "edmund kelley"
+  ],
+  [
+   "edmond kelley"
+  ],
+  [
+   "john dee e aleister crowley desenvolveram"
+  ],
+  [
+   "crowley criou a magia enoquiana"
+  ],
+  [
+   "criada por aleister crowley"
+  ]
+ ],
+ "changes": "v1 (32 items) + 108 items: broader domain coverage (Dee/Enochian history, Hermetica, alchemy, Qabalah, Golden Dawn, grimoires, theurgy, PGM/Hekate, tarot, astral magic, modern occultism), more trap items and 22 general items. Facts drafted by Claude from standard scholarship; PENDING HUMAN REVIEW. Keyword scoring = coarse proxy."
+}
