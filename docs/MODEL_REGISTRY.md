@@ -16,10 +16,12 @@
 | Mode | Model | Rule |
 |---|---|---|
 | Research (with sources) | ARCANA v4 (SFT) + answer verifier | lowest hallucination with correctness ≥ 3.5 |
-| Closed-book | ARCANA CPT v3 | best bench v2 mean, violations ≤ base |
+| Closed-book | ARCANA-L CPT v1 (Llama 3.1 8B) | best bench v2 mean, violations ≤ base |
 
 | Run | Records | Train loss | Eval loss | Steps | Hours |
 |---|---|---|---|---|---|
 | arcana-8b-v3-cpt-lora-r64 | 25605 | 2.071 | 2.074 | 981 | 3.5 |
 | arcana-8b-v4-sft-lora-r64 | 15236 | 0.528 | 0.572 | 1200 | 1.3 |
+| arcana-llama8b-v1-cpt-lora-r64 | 25605 | 2.069 | 2.014 | 975 | 3.2 |
+| arcana-llama8b-v1-sft-lora-r64 | 16476 | 0.632 | 0.626 | 1200 | 1.3 |
 <!-- AUTO:SERVING:END -->
