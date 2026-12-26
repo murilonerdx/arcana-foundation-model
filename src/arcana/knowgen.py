@@ -28,7 +28,7 @@ from pathlib import Path
 
 from .datasets import split_of
 from .rag import fold
-from .sftgen import BAD_Q, JUDGE, closed_answer, chunk_id, make_backend, qkey, select_chunks, support
+from .sftgen import ATTR, BAD_Q, JUDGE, closed_answer, chunk_id, make_backend, qkey, select_chunks, support
 
 SYSTEM_TEACH = ("Você é ARCANA, especialista e professor de tradições esotéricas ocidentais (hermetismo, alquimia, "
                 "teurgia, magia cerimonial, grimórios, Cabala, Golden Dawn, sistema enoquiano, astrologia, tarô). "
@@ -54,7 +54,16 @@ Regras obrigatórias:
 - As perguntas precisam fazer sentido sozinhas (nomeie o tema).
 - Se o trecho não tiver conteúdo ensinável (índice, sumário, lista solta, texto truncado), responda [].
 Responda SOMENTE com JSON: [{{"questions": ["...", "..."], "answer": "..."}}]"""
-SRC_WORDS = re.compile(r"(?i)\b(texto|trecho|passagem)\b|\bp[áa]gina\b")
+SRC_WORDS = re.compile(r"(?i)\b(trecho|passagem)\b|\bp[áa]gina\b|\b(o|este|neste|no)\s+texto\b")
+LEAD = re.compile(r"(?i)^(segundo|de acordo com|conforme)\s+(o|a|este|esta)\s+(texto|trecho|passagem|fonte)\s*,?\s*")
+
+
+def strip_attr(a: str) -> str:
+    """Drop 'according to the text' lead-ins the teacher adds despite the rules; keep the content."""
+    for r in (LEAD, *ATTR):
+        a = r.sub("", a)
+    a = a.strip()
+    return a[:1].upper() + a[1:] if a else a
 
 
 def parse_teach(raw: str) -> list[dict]:
@@ -144,7 +153,7 @@ def run(a) -> int:
     cands = []
     for c in sel:
         for it in cache.get(chunk_id(c), {}).get("items", [])[:1]:
-            ans = it["answer"]
+            ans = strip_attr(it["answer"])
             if not 200 <= len(ans) <= 2500 or SRC_WORDS.search(ans):
                 stats["teach_rej_form"] += 1
                 continue
