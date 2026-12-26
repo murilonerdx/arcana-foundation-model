@@ -1,0 +1,14 @@
+{
+  "run": "arcana-8b-v4-cpt-lora-r64",
+  "stage": "cpt",
+  "base": "/content/models_local/arcana-8b-v3-cpt-lora-r64/lora",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/cpt_k1",
+  "ckpt_dir": "/content/ckpt/arcana-8b-v4-cpt-lora-r64",
+  "model_dir": "/content/models_local/arcana-8b-v4-cpt-lora-r64",
+  "max_seq": 4096,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 2,
+  "eval_steps": 50, "save_steps": 50, "early_stopping_patience": 4,
+  "packing": true,
+  "_notes": "Round 9: back to Qwen3-8B, whose CPT kept improving (0.536 -> 0.560 -> 0.600) while every SFT lowered the closed-book bench. Continues the CPT v3 adapter on cpt_k1: the same facts as explanatory text in several wordings (study notes from verified Q/A, encyclopedic entries and lessons rewritten by the teacher) plus 30% original pages. Two epochs because recall needs repetition; no SFT afterwards. Val is the cpt_v3 val set."
+}
