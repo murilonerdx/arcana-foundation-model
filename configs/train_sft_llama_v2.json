@@ -1,10 +1,10 @@
 {
  "run": "arcana-llama8b-v2-sft-lora-r64",
  "stage": "sft",
- "base": "/content/models_local/arcana-llama8b-v2-cpt-lora-r64/lora",
+ "base": "/content/models_local/arcana-llama8b-v1-cpt-lora-r64/lora",
  "load_in_4bit": false,
  "dataset": "$ROOT/07_DATASETS/sft_k1",
- "ckpt_dir": "/content/ckpt/arcana-llama8b-v2-sft-lora-r64",
+ "ckpt_dir": "/content/ckpt/arcana-llama8b-v2-sft-on-cpt1-lora-r64",
  "model_dir": "/content/models_local/arcana-llama8b-v2-sft-lora-r64",
  "max_seq": 4096,
  "lr": 5e-05,
@@ -15,5 +15,5 @@
  "save_steps": 100,
  "early_stopping_patience": 3,
  "packing": false,
- "_notes": "Round 8: knowledge SFT (sft_k1: closed-book facts + didactic answers under two phrasings, few retrieval records) on the replay CPT adapter. One epoch: the set is about twice sft_v5."
+ "_notes": "Round 8: knowledge SFT (sft_k1: closed-book facts + didactic answers under two phrasings, few retrieval records). Base switched to the round-7 CPT v1 adapter: the replay CPT v2 scored 0.608 closed-book vs 0.666 for v1 (lower LR absorbed less of the corpus). One epoch."
 }
