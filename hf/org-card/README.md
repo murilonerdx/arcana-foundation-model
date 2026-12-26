@@ -30,10 +30,12 @@ answer with citations. Answers are in Portuguese; sources are in Portuguese, Eng
 | Repository | Base | Mode | Method | Status |
 |---|---|---|---|---|
 | `arcana-8b-v4-sft-lora` | Qwen3-8B | Research (with sources, RAG) | LoRA r64: CPT v3 + SFT (`sft_v4`, 15,236 examples) | **serving** (research) |
-| `arcana-8b-v3-cpt-lora` | Qwen3-8B | Closed-book (no sources) | LoRA r64: two CPT passes (25,605 clean records) | **serving** (closed-book) |
+| `arcana-8b-v3-cpt-lora` | Qwen3-8B | Closed-book (no sources) | LoRA r64: two CPT passes (25,605 clean records) | archived |
 | `arcana-8b-v2-cpt-lora` | Qwen3-8B | Closed-book | LoRA r64: first CPT pass | archived |
-| `arcana-llama8b-v1-cpt-lora` | Llama 3.1 8B Instruct | Closed-book | LoRA r64: CPT on the round-6 data | 🔄 training (round 7) |
-| `arcana-llama8b-v1-sft-lora` | Llama 3.1 8B Instruct | Research | LoRA r64: CPT + SFT (`sft_v5`) | ⏳ queued (round 7) |
+| `arcana-llama8b-v1-cpt-lora` | Llama 3.1 8B Instruct | Closed-book (no sources) | LoRA r64: CPT on the round-6 data | **serving** (closed-book, 0.666) |
+| `arcana-llama8b-v1-sft-lora` | Llama 3.1 8B Instruct | Research | LoRA r64: CPT + SFT (`sft_v5`) | archived (0.608) |
+| `arcana-llama8b-v2-cpt-lora` | Llama 3.1 8B Instruct | Closed-book | LoRA r64: CPT with 20% general-text replay | archived (0.608) |
+| `arcana-llama8b-v2-sft-lora` | Llama 3.1 8B Instruct | Closed-book | LoRA r64: CPT v1 + knowledge SFT (`sft_k1`) | archived (0.614) |
 
 `arcana-8b-v3-sft-lora` (round 5) is kept as a reference in the tables, but its weights were lost in a storage
 incident and it can no longer be served.
@@ -177,6 +179,13 @@ LLM judge, not from human review. The general-ability check had only 4 items in 
 8. **Round 6: more SFT data is not automatically better.** `sft_v4` (15k examples) abstained less than `sft_v3`
    (5.7% vs 10.8%) and hallucinated more (21.0% vs 16.8%). The answer verifier barely helped (20.5%). Round 7
    drops the OCR-repair task and doubles abstain and false-premise examples (`sft_v5`).
+9. **Round 7: Llama 3.1 8B is the better base.** One CPT pass on Llama gave **0.666**, the best closed-book ARCANA,
+   with big gains on corpus-only material (Liber Loagaeth 0.00 → 0.62, Golden Dawn 0.46 → 0.57, Enochian 0.56 →
+   0.65) and losses elsewhere (Hermeticism 0.72 → 0.45, Hekate 0.58 → 0.42).
+10. **Rounds 7–8: no SFT has improved closed-book knowledge.** Retrieval-heavy SFT fell to 0.608; a knowledge SFT
+    (11,719 closed-book facts + 1,632 didactic answers, ~11% retrieval) reached only 0.614. General-text replay in
+    the CPT (20%, lower LR) also fell to 0.608: it absorbed less of the corpus (Loagaeth 0.62 → 0.12). After two
+    bases, three CPTs and four SFTs, the 8B line plateaus near 0.67, while Mistral Small 3.2 24B scores 0.86 untrained.
 
 ---
 
@@ -185,13 +194,12 @@ LLM judge, not from human review. The general-ability check had only 4 items in 
 **Round 6 (done):** second CPT pass on clean pages, `sft_v4`, bench v2 (149 items) against six market models,
 research mode against Qwen3-14B. Results above.
 
-**Round 7 (running now): base-model test.** The base limits closed-book knowledge, so the exact round-6 data is
-trained on **Llama 3.1 8B Instruct** (0.618 before training vs 0.536 for Qwen3-8B), with the rebalanced `sft_v5`.
-Same benches and judge, so the result compares directly with the Qwen-based ARCANA and the market. The better base
-continues.
+**Rounds 7–8 (done):** Llama 3.1 8B base test, knowledge SFT, general-text replay. Results above: the 8B line
+plateaus near 0.67 closed-book.
 
 **Next**
-1. Push the 8B generalist further (Golden Dawn and alchemy data, table-to-text for correspondence tables, re-OCR).
+1. **A stronger base.** Knowledge from memory is limited by what the base already knows; the next step is the same
+   CPT on a larger, stronger base (QLoRA), keeping the 8B CPT as the light version.
 2. **Merge** the best adapter into the weights: ARCANA-8B as a standalone model (bf16, GGUF, AWQ).
 3. **Specialist adapters** on that model: ceremonial ritual (Enochian, Goetia, Shem angels, Olympic spirits), with a
    **ritual builder** that reproduces documented procedures step by step from the sources (altar, implements, signs,

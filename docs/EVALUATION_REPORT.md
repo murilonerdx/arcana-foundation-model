@@ -158,6 +158,29 @@ the v3 SFT stopped early at step 600/1056 due to the (now fixed) double-counted 
   **knowledge SFT** (closed-book facts and didactic answers under two phrasings, ~12% retrieval) and adds **20%
   general-text replay** to the CPT against forgetting. Serving for closed-book: ARCANA-L CPT v1.
 
+## Round 8 — knowledge SFT and general-text replay, Llama 3.1 8B, 2026-12-26
+
+| Model | Bench v2 | Violations |
+|---|---|---|
+| ARCANA-L CPT v1 (round 7) | **0.666** | 0.0% |
+| ARCANA-L v2 (CPT v1 + knowledge SFT `sft_k1`) | 0.614 | 0.7% |
+| ARCANA-L CPT v2 (cpt_v3 + 20% Wikipedia replay, lr 5e-5) | 0.608 | 0.0% |
+
+- **Knowledge SFT `sft_k1`** (16,896 records): 11,719 verified closed-book facts from the sft_v4 cache with source
+  attributions removed, 1,632 didactic answers from Qwen3-14B-AWQ (each under two phrasings), 1,426 general, 309
+  false-premise, ~1,800 retrieval records (~11%). Of 6,000 teacher generations only 1,252 passed the word-overlap
+  support filter (≥ 0.45): most answers were in Portuguese for English or Latin sources, and many referred to "the
+  excerpt". Early-stopped near step 800 (best eval_loss 0.638).
+- **Result:** 0.614 closed-book, below CPT v1. Per tradition vs CPT v1: Qabalah 0.60 → 0.62, Enochian 0.65 → 0.66,
+  Hekate 0.42 → 0.50, tarot 0.80 → 0.90, but Liber Loagaeth 0.62 → 0.12, grimoires 0.64 → 0.51, Golden Dawn
+  0.57 → 0.40. Answers are short single sentences, shaped by the many short fact records, not didactic.
+  Research mode: correctness 3.724, faithfulness 3.899, hallucination 25.3%.
+- **Replay CPT v2:** eval_loss 2.050 (v1 2.014). Did not stop forgetting (Hermeticism 0.43, modern occultism 0.52)
+  and absorbed less of the corpus (Loagaeth 0.12), so the SFT was run on CPT v1 instead.
+- **Conclusion.** After two bases, three CPTs and four SFTs, closed-book knowledge on 8B plateaus near 0.67, against
+  0.86 for Mistral Small 3.2 24B untrained. Serving for closed-book stays ARCANA-L CPT v1. The next lever is a
+  larger base with the same CPT data, not more SFT on 8B.
+
 ## Latest results (auto-generated)
 
 <!-- AUTO:LEADERBOARD:START -->
