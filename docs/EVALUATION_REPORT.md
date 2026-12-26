@@ -127,6 +127,37 @@ ARCANA is served as **one base model + two adapters, chosen by mode**:
 Open issues: closed-book gain is small; general-ability check has only 4 items (needs a larger general set);
 the v3 SFT stopped early at step 600/1056 due to the (now fixed) double-counted early stopping.
 
+## Round 6 — second CPT pass, sft_v4, market comparison, 2026-12-25
+
+- **CPT v3** (second pass on clean pages, 25,605 records): eval_loss 2.127 → 2.074. Bench v2 **0.600** (base Qwen3-8B
+  0.536, CPT v2 0.560). Enochian 0.61, second only to Mistral Small 3.2 24B (0.68).
+- **SFT v4** (15,236 records, ~70% retrieval-style): bench v2 fell to **0.485**. Research mode: hallucination 21.0%
+  vs 16.8% for sft_v3; abstention fell from 10.8% to 5.7%, the likely cause. The answer verifier barely helped (20.5%).
+- **Market (bench v2):** Mistral Small 3.2 24B (fp8) 0.860, Phi-4 0.739, Qwen3-14B 0.650, Qwen3-32B AWQ 0.630,
+  Llama 3.1 8B 0.618, Gemma 3 12B 0.604. Every market model from 8B up beat ARCANA closed-book.
+- **Research mode vs Qwen3-14B (4-bit):** ARCANA v4 hallucinates 21.0% vs 48.1%, correctness 3.68 vs 3.38.
+- **Decision:** the base model limits closed-book knowledge, so round 7 tests Llama 3.1 8B with the same data.
+
+## Round 7 — same data on Llama 3.1 8B Instruct, 2026-12-26
+
+| Model | Bench v2 | Violations |
+|---|---|---|
+| Llama 3.1 8B (base, ARCANA backend) | 0.659 | 0.7% |
+| **ARCANA-L CPT v1** | **0.666** | **0.0%** |
+| ARCANA-L v1 (SFT, sft_v5) | 0.608 | 0.7% |
+
+- **CPT v1** (cpt_v3 data, 975 steps, eval_loss 2.014): the best closed-book ARCANA so far. Gains on corpus-only
+  traditions: Liber Loagaeth 0.00 → 0.62, Golden Dawn 0.46 → 0.57, Enochian 0.56 → 0.65, grimoires 0.54 → 0.64,
+  Qabalah 0.52 → 0.60. Losses (forgetting): Hermeticism 0.72 → 0.45, modern occultism 0.86 → 0.62, Hekate 0.58 → 0.42,
+  tarot 0.90 → 0.80. Net ≈ the base.
+- **SFT v1** (sft_v5: sft_v4 without OCR repair, abstain and false-premise doubled; early-stopped at step 1200,
+  eval_loss 0.626): closed-book fell to 0.608 (Loagaeth 0.62 → 0.12). Research mode: correctness 3.692,
+  faithfulness 3.97, hallucination **22.4%**, abstention 3.4% — the rebalancing did not lower hallucination.
+- **Conclusion.** Twice now (Qwen 0.600 → 0.485, Llama 0.666 → 0.608), retrieval-heavy SFT destroyed knowledge held
+  in memory. The owner's goal is a model that knows and explains from memory, so round 8 switches to a
+  **knowledge SFT** (closed-book facts and didactic answers under two phrasings, ~12% retrieval) and adds **20%
+  general-text replay** to the CPT against forgetting. Serving for closed-book: ARCANA-L CPT v1.
+
 ## Latest results (auto-generated)
 
 <!-- AUTO:LEADERBOARD:START -->
