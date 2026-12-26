@@ -24,4 +24,6 @@
 | arcana-8b-v4-sft-lora-r64 | 15236 | 0.528 | 0.572 | 1200 | 1.3 |
 | arcana-llama8b-v1-cpt-lora-r64 | 25605 | 2.069 | 2.014 | 975 | 3.2 |
 | arcana-llama8b-v1-sft-lora-r64 | 16476 | 0.632 | 0.626 | 1200 | 1.3 |
+| arcana-llama8b-v2-cpt-lora-r64 | 31847 | 2.036 | 2.050 | 1131 | 3.8 |
+| arcana-llama8b-v2-sft-lora-r64 | 16896 | 1.318 | 0.638 | 800 | 0.5 |
 <!-- AUTO:SERVING:END -->

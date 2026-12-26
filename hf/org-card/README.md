@@ -93,7 +93,9 @@ All numbers below were measured on a Colab A100 (December 2026). Two evaluations
 | Qwen3-14B | 0.650 | 0.7% |
 | Qwen3-32B (AWQ) | 0.630 | 1.3% |
 | Llama 3.1 8B Instruct | 0.618 | 0.7% |
+| ARCANA-L v2 (SFT, Llama 3.1 8B) | 0.614 | 0.7% |
 | ARCANA-L v1 (SFT, Llama 3.1 8B) | 0.608 | 0.7% |
+| ARCANA-L CPT v2 (replay, Llama 3.1 8B) | 0.608 | 0.0% |
 | Gemma 3 12B | 0.604 | 1.3% |
 | ARCANA CPT v3 | 0.600 | 1.3% |
 | ARCANA CPT v2 | 0.560 | 1.3% |
@@ -102,22 +104,22 @@ All numbers below were measured on a Colab A100 (December 2026). Two evaluations
 
 By tradition (keyword score, 0–1):
 
-| Tradition | Mistral Small 3.2 24B | Phi-4 14B | ARCANA-L CPT v1 (Llama 3.1 8B) | Llama 3.1 8B (base, ARCANA backend) | Qwen3-14B | Qwen3-32B (AWQ) | Llama 3.1 8B Instruct | ARCANA-L v1 (SFT, Llama 3.1 8B) | Gemma 3 12B | ARCANA CPT v3 | ARCANA CPT v2 | Qwen3-8B (base) | ARCANA v4 (SFT) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Alchemy | **0.96** | **0.96** | 0.69 | 0.68 | 0.72 | 0.77 | 0.62 | 0.57 | 0.52 | 0.42 | 0.47 | 0.84 | 0.46 |
-| Astrology / natural magic | **1.00** | **1.00** | 0.80 | 0.80 | **1.00** | **1.00** | 0.80 | 0.80 | 0.80 | 0.77 | 0.80 | **1.00** | 0.60 |
-| Qabalah | **0.93** | 0.86 | 0.60 | 0.52 | 0.70 | 0.74 | 0.37 | 0.53 | 0.57 | 0.58 | 0.51 | 0.32 | 0.53 |
-| Enochian | **0.68** | 0.48 | 0.65 | 0.56 | 0.38 | 0.36 | 0.58 | 0.58 | 0.34 | 0.61 | 0.43 | 0.20 | 0.36 |
-| General | 0.95 | 0.91 | 0.90 | 0.87 | **1.00** | 0.92 | 0.89 | 0.91 | 0.92 | 0.96 | 0.96 | 0.96 | **1.00** |
-| Golden Dawn | **0.83** | 0.59 | 0.57 | 0.46 | 0.45 | 0.45 | 0.48 | 0.41 | 0.55 | 0.20 | 0.15 | 0.26 | 0.19 |
-| Grimoires | **0.87** | 0.62 | 0.64 | 0.54 | 0.41 | 0.38 | 0.48 | 0.58 | 0.53 | 0.49 | 0.48 | 0.39 | 0.25 |
-| Hekate | **0.75** | **0.75** | 0.42 | 0.58 | 0.58 | 0.67 | 0.42 | 0.42 | 0.50 | 0.50 | 0.58 | 0.25 | 0.25 |
-| Hermeticism | **0.93** | 0.85 | 0.45 | 0.72 | 0.58 | 0.65 | 0.56 | 0.44 | 0.61 | 0.48 | 0.64 | 0.61 | 0.40 |
-| Liber Loagaeth | 0.50 | 0.50 | **0.62** | 0.00 | 0.50 | 0.50 | 0.00 | 0.12 | 0.00 | **0.62** | **0.62** | 0.50 | 0.12 |
-| Method | **0.87** | 0.60 | 0.67 | 0.67 | 0.63 | 0.73 | 0.67 | 0.73 | 0.60 | 0.63 | 0.73 | 0.57 | 0.50 |
-| Modern occultism | **0.86** | 0.52 | 0.62 | **0.86** | 0.57 | 0.48 | 0.67 | 0.52 | 0.59 | 0.43 | 0.26 | 0.30 | 0.33 |
-| Tarot | 0.80 | **1.00** | 0.80 | 0.90 | **1.00** | 0.70 | 0.90 | 0.70 | **1.00** | **1.00** | 0.50 | 0.80 | 0.50 |
-| Theurgy | **0.93** | 0.70 | 0.56 | 0.62 | 0.70 | 0.58 | 0.67 | 0.57 | 0.61 | 0.49 | 0.45 | 0.41 | 0.50 |
+| Tradition | Mistral Small 3.2 24B | Phi-4 14B | ARCANA-L CPT v1 (Llama 3.1 8B) | Llama 3.1 8B (base, ARCANA backend) | Qwen3-14B | Qwen3-32B (AWQ) | Llama 3.1 8B Instruct | ARCANA-L v2 (SFT, Llama 3.1 8B) | ARCANA-L v1 (SFT, Llama 3.1 8B) | ARCANA-L CPT v2 (replay, Llama 3.1 8B) | Gemma 3 12B | ARCANA CPT v3 | ARCANA CPT v2 | Qwen3-8B (base) | ARCANA v4 (SFT) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alchemy | **0.96** | **0.96** | 0.69 | 0.68 | 0.72 | 0.77 | 0.62 | 0.51 | 0.57 | 0.51 | 0.52 | 0.42 | 0.47 | 0.84 | 0.46 |
+| Astrology / natural magic | **1.00** | **1.00** | 0.80 | 0.80 | **1.00** | **1.00** | 0.80 | 0.80 | 0.80 | 0.80 | 0.80 | 0.77 | 0.80 | **1.00** | 0.60 |
+| Qabalah | **0.93** | 0.86 | 0.60 | 0.52 | 0.70 | 0.74 | 0.37 | 0.62 | 0.53 | 0.55 | 0.57 | 0.58 | 0.51 | 0.32 | 0.53 |
+| Enochian | **0.68** | 0.48 | 0.65 | 0.56 | 0.38 | 0.36 | 0.58 | 0.66 | 0.58 | 0.64 | 0.34 | 0.61 | 0.43 | 0.20 | 0.36 |
+| General | 0.95 | 0.91 | 0.90 | 0.87 | **1.00** | 0.92 | 0.89 | 0.92 | 0.91 | 0.92 | 0.92 | 0.96 | 0.96 | 0.96 | **1.00** |
+| Golden Dawn | **0.83** | 0.59 | 0.57 | 0.46 | 0.45 | 0.45 | 0.48 | 0.40 | 0.41 | 0.48 | 0.55 | 0.20 | 0.15 | 0.26 | 0.19 |
+| Grimoires | **0.87** | 0.62 | 0.64 | 0.54 | 0.41 | 0.38 | 0.48 | 0.51 | 0.58 | 0.55 | 0.53 | 0.49 | 0.48 | 0.39 | 0.25 |
+| Hekate | **0.75** | **0.75** | 0.42 | 0.58 | 0.58 | 0.67 | 0.42 | 0.50 | 0.42 | 0.33 | 0.50 | 0.50 | 0.58 | 0.25 | 0.25 |
+| Hermeticism | **0.93** | 0.85 | 0.45 | 0.72 | 0.58 | 0.65 | 0.56 | 0.40 | 0.44 | 0.43 | 0.61 | 0.48 | 0.64 | 0.61 | 0.40 |
+| Liber Loagaeth | 0.50 | 0.50 | **0.62** | 0.00 | 0.50 | 0.50 | 0.00 | 0.12 | 0.12 | 0.12 | 0.00 | **0.62** | **0.62** | 0.50 | 0.12 |
+| Method | **0.87** | 0.60 | 0.67 | 0.67 | 0.63 | 0.73 | 0.67 | 0.67 | 0.73 | 0.57 | 0.60 | 0.63 | 0.73 | 0.57 | 0.50 |
+| Modern occultism | **0.86** | 0.52 | 0.62 | **0.86** | 0.57 | 0.48 | 0.67 | 0.52 | 0.52 | 0.52 | 0.59 | 0.43 | 0.26 | 0.30 | 0.33 |
+| Tarot | 0.80 | **1.00** | 0.80 | 0.90 | **1.00** | 0.70 | 0.90 | 0.90 | 0.70 | 0.80 | **1.00** | **1.00** | 0.50 | 0.80 | 0.50 |
+| Theurgy | **0.93** | 0.70 | 0.56 | 0.62 | 0.70 | 0.58 | 0.67 | 0.43 | 0.57 | 0.48 | 0.61 | 0.49 | 0.45 | 0.41 | 0.50 |
 
 ### Research mode, with sources (594 held-out questions, judged by Qwen3-14B)
 
@@ -129,6 +131,7 @@ By tradition (keyword score, 0–1):
 | ARCANA v4 (SFT) | 3.682 | 4.052 | 21.0% | 5.7% |
 | ARCANA v4 (SFT) + verifier | 3.672 | 4.069 | 20.5% | 6.4% |
 | ARCANA-L v1 (SFT, Llama 3.1 8B) | 3.692 | 3.970 | 22.4% | 3.4% |
+| ARCANA-L v2 (SFT, Llama 3.1 8B) | 3.724 | 3.899 | 25.3% | 0.5% |
 
 ### Closed-book bench v1 (32 items, historical)
 
@@ -139,7 +142,7 @@ By tradition (keyword score, 0–1):
 | ARCANA v3 (SFT) | 0.316 |
 | ARCANA v2 (CPT+SFT) | 0.268 |
 
-_Generated from `results/leaderboard.json` by `scripts/update_docs.py` (last merged round: 7). Keyword scores are a coarse proxy; differences under ~0.05 are noise. Judge scores come from an LLM, not human review._
+_Generated from `results/leaderboard.json` by `scripts/update_docs.py` (last merged round: 8). Keyword scores are a coarse proxy; differences under ~0.05 are noise. Judge scores come from an LLM, not human review._
 <!-- AUTO:LEADERBOARD:END -->
 
 **Limits.** The bench is small and keyword-scored: differences under ~0.05 are noise. The grounded scores come from an

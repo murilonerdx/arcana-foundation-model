@@ -538,6 +538,64 @@
     "trap": 0.333,
     "uncertainty": 0.5
    }
+  },
+  "llama_cpt_v2": {
+   "mean": 0.608,
+   "violations": 0.0,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.513,
+    "astrologia_magia_natural": 0.8,
+    "cabala": 0.55,
+    "enochiano": 0.635,
+    "geral": 0.923,
+    "golden_dawn": 0.482,
+    "grimorios": 0.546,
+    "hekate": 0.333,
+    "hermetismo": 0.429,
+    "liber_loagaeth": 0.125,
+    "metodo": 0.567,
+    "ocultismo_moderno": 0.524,
+    "taro": 0.8,
+    "teurgia": 0.476
+   },
+   "by_type": {
+    "comparison": 0.438,
+    "general": 0.923,
+    "knowledge": 0.542,
+    "method": 0.458,
+    "trap": 0.5,
+    "uncertainty": 1.0
+   }
+  },
+  "llama_sft_v2": {
+   "mean": 0.614,
+   "violations": 0.007,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.506,
+    "astrologia_magia_natural": 0.8,
+    "cabala": 0.625,
+    "enochiano": 0.656,
+    "geral": 0.923,
+    "golden_dawn": 0.395,
+    "grimorios": 0.507,
+    "hekate": 0.5,
+    "hermetismo": 0.404,
+    "liber_loagaeth": 0.125,
+    "metodo": 0.667,
+    "ocultismo_moderno": 0.524,
+    "taro": 0.9,
+    "teurgia": 0.429
+   },
+   "by_type": {
+    "comparison": 0.208,
+    "general": 0.923,
+    "knowledge": 0.563,
+    "method": 0.583,
+    "trap": 0.381,
+    "uncertainty": 1.0
+   }
   }
  },
  "grounded": {
@@ -574,6 +632,13 @@
    "faithfulness": 3.97,
    "hallucination_rate": 0.224,
    "abstain_rate": 0.034
+  },
+  "llama_sft_v2": {
+   "n": 594,
+   "correctness": 3.724,
+   "faithfulness": 3.899,
+   "hallucination_rate": 0.253,
+   "abstain_rate": 0.005
   }
  },
  "grounded_verified": {
@@ -632,6 +697,15 @@
     "bench_v2:llama_cpt_v1=0.666",
     "bench_v2:llama_sft_v1=0.608",
     "grounded:llama_sft_v1=3.692"
+   ]
+  },
+  {
+   "round": 8,
+   "collected": "2026-12-26 09:13:53",
+   "changes": [
+    "bench_v2:llama_cpt_v2=0.608",
+    "bench_v2:llama_sft_v2=0.614",
+    "grounded:llama_sft_v2=3.724"
    ]
   }
  ],
@@ -710,6 +784,38 @@
    "delivered": {
     "adapter": "last",
     "eval_loss": 0.6259656548500061
+   }
+  },
+  "llama_cpt_v2": {
+   "run": "arcana-llama8b-v2-cpt-lora-r64",
+   "method": "LoRA bf16 adapters — NOT full fine-tuning",
+   "train_loss": 2.035930460053772,
+   "eval_perplexity": 7.771,
+   "steps": 1131,
+   "runtime_s": 13584.8,
+   "train_records": 31847,
+   "train_chars": 228405750,
+   "finished": "2026-12-26 08:17:09",
+   "eval_loss": 2.050377368927002,
+   "delivered": {
+    "adapter": "last",
+    "eval_loss": 2.050377368927002
+   }
+  },
+  "llama_sft_v2": {
+   "run": "arcana-llama8b-v2-sft-lora-r64",
+   "method": "LoRA bf16 adapters — NOT full fine-tuning",
+   "train_loss": 1.3184119796752929,
+   "eval_perplexity": 1.892,
+   "steps": 800,
+   "runtime_s": 1755.1,
+   "train_records": 16896,
+   "train_chars": 24156015,
+   "finished": "2026-12-26 08:58:18",
+   "eval_loss": 0.6378241181373596,
+   "delivered": {
+    "adapter": "last",
+    "eval_loss": 0.6378241181373596
    }
   }
  }
