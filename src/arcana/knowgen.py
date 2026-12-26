@@ -59,10 +59,12 @@ LEAD = re.compile(r"(?i)^(segundo|de acordo com|conforme)\s+(o|a|este|esta)\s+(t
 
 
 def strip_attr(a: str) -> str:
-    """Drop 'according to the text' lead-ins the teacher adds despite the rules; keep the content."""
+    """Drop 'according to the text' lead-ins and whole meta-sentences ("The passage also stresses...", "The most
+    important concept in the excerpt is...") that the teacher writes despite the rules; keep the teaching content."""
     for r in (LEAD, *ATTR):
         a = r.sub("", a)
-    a = a.strip()
+    sents = re.split(r"(?<=[.!?])\s+", a.strip())
+    a = " ".join(x for x in sents if not SRC_WORDS.search(x) and not re.search(r"(?i)\btexto\b", x)).strip()
     return a[:1].upper() + a[1:] if a else a
 
 
