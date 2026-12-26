@@ -125,6 +125,24 @@
    "round": 7,
    "hf_repo": "arcana-llama8b-v1-sft-lora",
    "base": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "llama_cpt_v2": {
+   "label": "ARCANA-L CPT v2 (replay, Llama 3.1 8B)",
+   "color": "#00b894",
+   "badge": "✦",
+   "kind": "cpt",
+   "round": 8,
+   "hf_repo": "arcana-llama8b-v2-cpt-lora",
+   "base": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "llama_sft_v2": {
+   "label": "ARCANA-L v2 (SFT, Llama 3.1 8B)",
+   "color": "#257de0",
+   "badge": "✦",
+   "kind": "sft",
+   "round": 8,
+   "hf_repo": "arcana-llama8b-v2-sft-lora",
+   "base": "meta-llama/Llama-3.1-8B-Instruct"
   }
  },
  "bench_v1": {

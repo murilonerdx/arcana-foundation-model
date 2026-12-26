@@ -1,0 +1,15 @@
+{
+  "run": "arcana-llama8b-v2-cpt-lora-r64",
+  "stage": "cpt",
+  "base": "unsloth/Meta-Llama-3.1-8B-Instruct",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/cpt_mix_v1",
+  "ckpt_dir": "/content/ckpt/arcana-llama8b-v2-cpt-lora-r64",
+  "model_dir": "/content/models_local/arcana-llama8b-v2-cpt-lora-r64",
+  "max_seq": 4096,
+  "lora_r": 64, "lora_alpha": 64, "lora_dropout": 0.0,
+  "lr": 5e-5, "batch": 4, "grad_acc": 4, "epochs": 1,
+  "eval_steps": 100, "save_steps": 100, "early_stopping_patience": 3,
+  "packing": true,
+  "_notes": "Round 8: against forgetting. CPT v1 on Llama learned the corpus-only traditions (Loagaeth 0->0.62, Enochian +0.09, Golden Dawn +0.11) but lost general esoteric knowledge (Hermeticism 0.72->0.45, modern occultism 0.86->0.62). Fix: replay ~20% general text (Portuguese and English Wikipedia articles on esotericism, religion, history and philosophy) mixed into cpt_v3, and half the learning rate. Validation stays the cpt_v3 val set so eval_loss compares with v1."
+}
