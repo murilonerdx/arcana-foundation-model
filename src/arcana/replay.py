@@ -2,7 +2,7 @@
 
     python -m arcana.replay --cpt $DS/cpt_v3 --out $DS/cpt_mix_v1 --share 0.2
 
-Replay text: Portuguese and English Wikipedia (CC BY-SA 4.0, `wikimedia/wikipedia` on Hugging Face), articles whose
+Replay text: Portuguese and English Wikipedia (CC BY-SA 4.0, `wikimedia/wikipedia` on Hugging Face, 20231101 dump), articles whose
 title or lead matches broad esoteric / religion / philosophy / history terms. That is general knowledge the base model
 already had and the corpus-only CPT overwrote (Hermeticism, modern occultism, Hekate, tarot dropped in round 7).
 The replay share is measured in characters. The val set is copied unchanged, so eval_loss stays comparable.
@@ -36,30 +36,36 @@ def main(argv=None) -> int:
     ap.add_argument("--share", type=float, default=0.2, help="replay share of the final mix, in characters")
     ap.add_argument("--seed", type=int, default=8)
     a = ap.parse_args(argv)
-    from datasets import load_dataset
+    import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download
 
     src, out = Path(a.cpt), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     corpus_chars = chars(src / "train.jsonl")
     target = int(corpus_chars * a.share / (1 - a.share))
     print(f"corpus {corpus_chars:,} chars; replay target {target:,} chars", flush=True)
-    rows, got, scanned = [], 0, 0
-    for cfg, quota in (("20231101.pt", target // 2), ("20231101.en", target)):
-        ds = load_dataset("wikimedia/wikipedia", cfg, split="train", streaming=True)
-        part = 0
-        for r in ds:
-            scanned += 1
-            if part >= quota or got >= target:
-                break
-            t = r["text"]
-            if len(t) < 2000 or not TERMS.search(r["title"] + " " + t[:1500]):
-                continue
-            t = t[:12000]
-            rows.append({"text": f"{r['title']}\n\n{t}", "source": f"wikipedia:{cfg}", "license": "cc_by_sa_4.0",
-                         "replay": True})
-            part += len(t)
-            got += len(t)
-        print(f"{cfg}: {part:,} chars, total scanned {scanned:,}", flush=True)
+    # direct shard download (streaming the dataset hangs on Colab); kept on local disk, never on Drive
+    shards = [("20231101.pt", "train-00000-of-00006.parquet", target // 2),
+              ("20231101.pt", "train-00001-of-00006.parquet", target // 2),
+              ("20231101.en", "train-00000-of-00041.parquet", target)]
+    rows, got, scanned, per = [], 0, 0, {}
+    for cfg, fname, quota in shards:
+        if got >= target or per.get(cfg, 0) >= quota:
+            continue
+        path = hf_hub_download("wikimedia/wikipedia", f"{cfg}/{fname}", repo_type="dataset", cache_dir="/content/hf_wiki")
+        for batch in pq.ParquetFile(path).iter_batches(batch_size=2000, columns=["title", "text"]):
+            for title, t in zip(batch.column("title").to_pylist(), batch.column("text").to_pylist()):
+                scanned += 1
+                if got >= target or per.get(cfg, 0) >= quota:
+                    break
+                if len(t) < 2000 or not TERMS.search(title + " " + t[:1500]):
+                    continue
+                t = t[:12000]
+                rows.append({"text": f"{title}\n\n{t}", "source": f"wikipedia:{cfg}", "license": "cc_by_sa_4.0",
+                             "replay": True})
+                per[cfg] = per.get(cfg, 0) + len(t)
+                got += len(t)
+        print(f"{cfg}/{fname}: {per.get(cfg, 0):,} chars, scanned {scanned:,}", flush=True)
     corpus = [json.loads(l) for l in open(src / "train.jsonl", encoding="utf-8") if l.strip()]
     mix = corpus + rows
     random.Random(a.seed).shuffle(mix)
