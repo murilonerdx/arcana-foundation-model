@@ -1,5 +1,6 @@
 ---
-license: mit
+license: other
+license_name: arcana-private
 base_model: Qwen/Qwen3-8B
 library_name: peft
 pipeline_tag: text-generation
@@ -109,7 +110,7 @@ shown here in English translation; the model was trained with the Portuguese pro
 
 ## License and attribution
 
-- Adapter weights: **MIT**, © 2026 Astaron Eremita. Attribution required: credit **"ARCANA by Astaron Eremita"**
-  and keep the license notice when you use, modify or redistribute.
+- Adapter weights: **private, all rights reserved**, © 2026 Astaron Eremita. Not licensed for use or redistribution;
+  trained partly on protected books, so the weights are kept private.
 - Base model Qwen3-8B: **Apache-2.0** (Qwen team). Its license and notices must be kept with any redistribution.
 - Training data, documents and OCR transcriptions are not part of this release and are not licensed here.

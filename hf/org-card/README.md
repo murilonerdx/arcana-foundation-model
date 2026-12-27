@@ -210,7 +210,7 @@ plateaus near 0.67 closed-book.
 
 ---
 
-**License.** ARCANA by Astaron Eremita. Adapters under MIT, attribution required ("ARCANA by Astaron Eremita").
+**License.** ARCANA by Astaron Eremita. Adapters and weights are private, all rights reserved. Only the Qwen line is served in products.
 Base models: Qwen3-8B under Apache-2.0; Llama 3.1 8B under the Llama 3.1 Community License (Built with Llama). Training documents and datasets are **not** distributed: many are third-party
 copyrighted works. Code: [github.com/murilonerdx/arcana-foundation-model](https://github.com/murilonerdx/arcana-foundation-model).
 

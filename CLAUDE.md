@@ -64,8 +64,9 @@ before changing any data, training, eval or release code.
     AWQ otherwise), re-run evals before/after, regurgitation test on protected works and
     the domain safety set must pass. Pin serving to commit shas; keep the last two
     releases deployable.
-12. **Licences:** serve the Qwen line (Apache-2.0) unless the owner decides otherwise;
-    Llama derivatives need the "Llama" prefix. Private repos use a private licence tag.
+12. **Licences (owner decision 2026-12-27):** only the Qwen line (Apache-2.0 base) is served
+    in products; Llama models are kept but not served. Adapters/weights are private, all rights
+    reserved (`license: other`, `license_name: arcana-private`). Code stays MIT.
 
 ## Layout
 

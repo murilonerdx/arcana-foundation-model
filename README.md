@@ -113,7 +113,8 @@ _Generated from `results/leaderboard.json` by `scripts/update_docs.py` (last mer
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Covers the code and the ARCANA model weights released by the owner. Commercial use is allowed.
-Credit is required: keep the notice and cite "ARCANA by Astaron Eremita". The Qwen3-8B base keeps its Apache-2.0 license.
+Code: MIT, see [LICENSE](LICENSE). Credit is required: keep the notice and cite "ARCANA by Astaron Eremita".
+Model weights and adapters: **private, all rights reserved** (trained partly on protected books; not distributed).
+The Qwen3-8B base keeps its Apache-2.0 license. Only the Qwen line is served in the product.
 Training data and documents are not part of this repository and are not licensed here.
 

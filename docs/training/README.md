@@ -96,10 +96,8 @@ ship the best existing model; the product (tools + RAG) does not depend on it.
 
 ## 5. Open decisions for the owner
 
-- **Llama line naming:** Llama 3.1 licence requires a "Llama" prefix and a "Built with
-  Llama" notice for any model made available. Recommendation: serve only the Qwen line
-  (Apache-2.0). Alternative: rename to `Llama-ARCANA-8B`.
-- **Adapter licence field:** `MODEL_REGISTRY.md` says MIT for adapters trained on
-  protected books. Recommendation: `license: other` / private-internal. (Not legal advice.)
+- ~~Llama line naming~~ **Decided 2026-12-27:** serve only the Qwen line; Llama models kept, not served.
+- ~~Adapter licence~~ **Decided 2026-12-27:** adapters/weights private, all rights reserved
+  (`license: other`, `license_name: arcana-private`); code stays MIT.
 - **Bench v3 human review:** ~3–4 h of owner time to approve gold answers.
 - **Held-out books:** choose ~5% of sources to exclude from all training, permanently.
