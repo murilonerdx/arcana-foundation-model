@@ -21,7 +21,7 @@ V4=$L/arcana-8b-v4-cpt-lora-r64/lora
 mkdir -p "$EV" "$L" "$RAG"
 
 # chunk text only (the dense index is not needed for this round)
-[ -s "$RAG/chunks.jsonl" ] || cp "$N/12_RAG/chunks.jsonl" "$RAG/chunks.jsonl"
+[ -s "$RAG/chunks.jsonl" ] || { [ -s "$N/12_RAG/chunks.jsonl" ] && cp "$N/12_RAG/chunks.jsonl" "$RAG/chunks.jsonl"; } || true
 
 # Qwen CPT v3 adapter: from the private HF backup when not on local disk
 if [ ! -f "$V3/adapter_config.json" ]; then

@@ -27,18 +27,33 @@ fail=0
 [ -d /content/drive/MyDrive ] || { say "PREFLIGHT_FAIL Drive not mounted: run notebook cell 1 and accept the popup"; fail=1; }
 [ -d "$N" ] || { say "PREFLIGHT_FAIL missing $N"; fail=1; }
 [ -n "${HF_TOKEN:-}" ] || { say "PREFLIGHT_FAIL HF_TOKEN not set (Colab Secrets, notebook access on)"; fail=1; }
-for f in "$N/12_RAG/chunks.jsonl" "$N/02_INVENTORY/catalog.jsonl"; do
-  [ -s "$f" ] || { say "PREFLIGHT_FAIL missing $f"; fail=1; }
-done
+[ -s "$N/02_INVENTORY/catalog.jsonl" ] || { say "PREFLIGHT_FAIL missing $N/02_INVENTORY/catalog.jsonl"; fail=1; }
 [ "$fail" = 0 ] || exit 2
+# RAG chunks: on Drive, or (after scripts/drive_offload.py freed Drive) in the private HF backup arcana-rag-index
+mkdir -p "$RAG"
+if [ ! -s "$RAG/chunks.jsonl" ]; then
+  if [ -s "$N/12_RAG/chunks.jsonl" ]; then
+    cp "$N/12_RAG/chunks.jsonl" "$RAG/chunks.jsonl"
+  else
+    say "12_RAG not on Drive: downloading chunks.jsonl from the private HF backup"
+    python3 - "$RAG" <<'PY' || { say "PREFLIGHT_FAIL RAG chunks neither on Drive nor in arcana-foundation/arcana-rag-index"; exit 2; }
+import os, shutil, sys
+from huggingface_hub import HfApi, hf_hub_download
+repo = "arcana-foundation/arcana-rag-index"
+api = HfApi(token=os.environ["HF_TOKEN"])
+assert api.dataset_info(repo).private, "RAG backup repo must be private"
+p = hf_hub_download(repo, "12_RAG/chunks.jsonl", repo_type="dataset", token=os.environ["HF_TOKEN"])
+shutil.copy(p, os.path.join(sys.argv[1], "chunks.jsonl"))
+PY
+  fi
+fi
+[ -s "$RAG/chunks.jsonl" ] || { say "PREFLIGHT_FAIL empty $RAG/chunks.jsonl"; exit 2; }
 FREE_LOCAL=$(df -m /content | awk 'NR==2{print $4}')
 [ "${FREE_LOCAL:-0}" -ge 20000 ] || { say "PREFLIGHT_FAIL local disk ${FREE_LOCAL} MB free"; exit 3; }
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/gpu: /' || say "WARN no GPU visible"
 say "PREFLIGHT_OK (local free ${FREE_LOCAL} MB; round 9 runs its own Drive/input preflight)"
 
-# chunks copied to local disk once, before both jobs (round9.sh then skips its own copy: no concurrent cp)
-mkdir -p "$RAG"
-[ -s "$RAG/chunks.jsonl" ] || cp "$N/12_RAG/chunks.jsonl" "$RAG/chunks.jsonl"
+# chunks are on local disk now (copied or downloaded in the preflight): round9.sh skips its own copy
 
 # --- 2. knowledge dataset on CPU (starts first: it needs no GPU and no pip install) --------------------------------
 CATS="$N/02_INVENTORY/catalog.jsonl"
