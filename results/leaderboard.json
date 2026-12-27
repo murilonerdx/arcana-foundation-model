@@ -596,6 +596,35 @@
     "trap": 0.381,
     "uncertainty": 1.0
    }
+  },
+  "cpt_v4": {
+   "mean": 0.58,
+   "violations": 0.013,
+   "n": 149,
+   "by_category": {
+    "alquimia": 0.417,
+    "astrologia_magia_natural": 1.0,
+    "cabala": 0.567,
+    "enochiano": 0.608,
+    "geral": 0.962,
+    "golden_dawn": 0.309,
+    "grimorios": 0.553,
+    "hekate": 0.333,
+    "hermetismo": 0.442,
+    "liber_loagaeth": 0.625,
+    "metodo": 0.567,
+    "ocultismo_moderno": 0.286,
+    "taro": 0.5,
+    "teurgia": 0.393
+   },
+   "by_type": {
+    "comparison": 0.562,
+    "general": 0.962,
+    "knowledge": 0.488,
+    "method": 0.458,
+    "trap": 0.667,
+    "uncertainty": 0.5
+   }
   }
  },
  "grounded": {
@@ -707,6 +736,13 @@
     "bench_v2:llama_sft_v2=0.614",
     "grounded:llama_sft_v2=3.724"
    ]
+  },
+  {
+   "round": 9,
+   "collected": "2026-12-27 23:29:28",
+   "changes": [
+    "bench_v2:cpt_v4=0.58"
+   ]
   }
  ],
  "_colors": "Color follows the model family (validated slots 1-3, all pairs): base orange, CPT aqua, SFT blue, market models neutral gray; older versions use a lighter step of the same hue. Each bar is named directly, so identity never relies on color alone.",
@@ -816,6 +852,22 @@
    "delivered": {
     "adapter": "last",
     "eval_loss": 0.6378241181373596
+   }
+  },
+  "cpt_v4": {
+   "run": "arcana-8b-v4-cpt-lora-r64",
+   "method": "LoRA bf16 adapters — NOT full fine-tuning",
+   "train_loss": 1.6697328721775728,
+   "eval_perplexity": 8.063,
+   "steps": 68,
+   "runtime_s": 998.5,
+   "train_records": 8631,
+   "train_chars": 7648904,
+   "finished": "2026-12-27 23:20:38",
+   "eval_loss": 2.087294101715088,
+   "delivered": {
+    "adapter": "last",
+    "eval_loss": 2.087294101715088
    }
   }
  }

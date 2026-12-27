@@ -83,4 +83,5 @@ After upload completes: `rclone check`, then notebook 03 on A100 (one session): 
 | arcana-llama8b-v1-sft-lora-r64 | 16476 | 0.632 | 0.626 | 1200 | 1.3 |
 | arcana-llama8b-v2-cpt-lora-r64 | 31847 | 2.036 | 2.050 | 1131 | 3.8 |
 | arcana-llama8b-v2-sft-lora-r64 | 16896 | 1.318 | 0.638 | 800 | 0.5 |
+| arcana-8b-v4-cpt-lora-r64 | 8631 | 1.670 | 2.087 | 68 | 0.3 |
 <!-- AUTO:SERVING:END -->
