@@ -68,6 +68,19 @@ before changing any data, training, eval or release code.
     in products; Llama models are kept but not served. Adapters/weights are private, all rights
     reserved (`license: other`, `license_name: arcana-private`). Code stays MIT.
 
+## Decision agents (owner decision 2026-12-28)
+
+The owner does not want to be asked research decisions. Route them through the project agents in
+`.claude/agents/` instead of asking:
+1. `arcana-eval-auditor` - validates any result/metric before it is believed (length, truncation, scale,
+   contamination, CI); blinded answer review.
+2. `arcana-budget-guard` - GO / NO-GO and estimate before any GPU spend.
+3. `arcana-research-director` - decides the next step from the evidence and both verdicts, one variable at a
+   time, and appends the record to `results/decisions.jsonl`.
+The main session executes the decision and reports it. Ask the owner only for what the director escalates
+(paid services, spend over the cap, external sharing of protected docs, public release, licences,
+irreversible deletion, the owner's own clicks such as Drive consent).
+
 ## Layout
 
 - `src/arcana/` — pipeline code (OCR, RAG chunks, dataset builders, train, eval, publish)
