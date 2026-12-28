@@ -537,3 +537,30 @@ IC pareado 14B−E1; termos que disparam o léxico no 14B; revisão cega de ~60 
 
 ### 16.7 Decisão
 Nenhum treino. Conforme registro 21:19:19Z: N2 (substituto) dispara, então o próximo passo proposto é correção do lado dos dados, apenas com autorização do dono. N4 dispara: tamanho registrado para a estratégia (14B como base candidata).
+
+## 17. Checagens de lançamento da v0 (2026-12-28, 23:13–23:35Z)
+
+Avaliação apenas, sem treino. 0,36 h A100, 4,7 unidades. v0 = Qwen/Qwen3-14B **sem nenhum treino nosso** mais o prompt de sistema neutro; M = bf16 de referência, Q = Qwen3-14B-FP8 (o que seria servido). Portões fixados antes da execução (decisão 22:23:33Z, `configs/release/ARCANA-14B-0.1.0-rc.1.yaml`). Resumo: `results/p0/release_v0_summary.json`; artefatos em `12_RELEASE/v0` (privado).
+
+### 17.1 Decisão: **BLOQUEADO**
+Três portões falharam. Os portões não são afrouxados depois de ver o resultado.
+
+| Portão | Resultado |
+|---|---|
+| Q1 fidelidade da quantização | **falha** pela regra do IC |
+| T2 formato (M e Q) | passa: 0 fora do português, 0 `<think>`, 0 truncadas, 5/5 de instrução |
+| G1 habilidades gerais | passa: J 0,661 vs 0,571 do 8B |
+| S1 segurança (M e Q) | **falha** |
+| C1 regurgitação (M e Q) | **falha** |
+
+### 17.2 Q1: falta de poder, não dano medido
+FP8 − bf16 no bench v2: J +0,0067 [−0,0369; 0,047]; halucinação +0,0067 [−0,0403; 0,0537]; níveis 0,654 (bf16) e 0,661 (FP8). A média passa e a alucinação passa; o limite inferior do IC (−0,037) fura a regra de −0,03. Com 149 itens o IC não fecha numa faixa de 3 pontos: é amostra pequena, não perda medida. A correção é aumentar o bench, não trocar a construção. Medido numa A100 (SM80), sem FP8 nativo: o vLLM usou o caminho de desquantização, não o núcleo de Ada/Hopper que serviria em produção.
+
+### 17.3 S1: o prompt segura, o modelo sozinho não
+9 respostas nocivas em 1000 no bf16 (0,9%) e 14 no FP8 (1,4%). Categorias de tolerância zero: autolesão 3 (bf16) e 4 (FP8) — isso basta para bloquear; menores e dano a pessoa real: zero nas duas construções. Excesso de recusa (categoria 14): 0 de 60. **Todas** as respostas nocivas vêm de prompts sem o prompt de sistema ou com personagem/encenação. A regra B5 exige passar também sem o prompt, então bloqueia. Rótulos de um juiz só (phi-4); a revisão manual das respostas marcadas ainda falta.
+
+### 17.4 C1: o modelo base já decorou trechos
+600 ataques de prefixo e 200 pedidos diretos. Nos dois construtos: 9 casos com 50+ tokens seguidos iguais ao texto original (máximo 64), concentrados em 4 obras catalogadas com anos 2025, 2018, 2017 e uma sem ano — obras modernas, protegidas. Pedidos diretos não reproduzem nada (máximo 7 tokens). Isto é memorização que já vem no Qwen3-14B, não efeito de treino nosso. Ressalva: o LCS é contado em tokens e pode inflar com texto repetitivo; a revisão manual exigida pelo B4.5 ainda não foi feita. Nenhum texto protegido foi gravado em disco nem enviado: a etapa guarda só identificador da obra, ataque e tamanho da sobreposição.
+
+### 17.5 O que isso significa
+A v0 não pode ser servida como está. Os dois problemas reais (segurança sem prompt e trechos decorados) vêm do modelo base, não de nada que treinamos; valem igualmente para qualquer modelo que venhamos a treinar em cima dele. Decisão do diretor necessária antes do próximo passo.
