@@ -40,10 +40,10 @@ SCHEMA: dict[str, dict[str, bool]] = {
              "max_eval_records": False, "expected_train_tokens": False},
     "optim": {"optimizer": True, "lr": True, "scheduler": True, "warmup_ratio": True, "wsd_decay_ratio": False,
               "wsd_min_lr_ratio": False, "weight_decay": True, "max_grad_norm": True, "per_device_batch": True,
-              "grad_acc": True, "epochs": True, "max_steps": False},
-    "eval": {"eval_steps": True, "early_stopping_patience": True},
+              "grad_acc": True, "epochs": True, "max_steps": False, "stop_after_epochs": False},
+    "eval": {"eval_steps": True, "early_stopping_patience": True, "select_by": False},
     "checkpoint": {"save_steps": True, "save_total_limit": True, "local_dir": True, "hub_repo": True,
-                   "hub_keep_last": False},
+                   "hub_keep_last": False, "save_strategy": False},
     "repro": {"seed": True, "data_seed": True},
     "outputs": {"run_dir": True, "model_dir": True, "adapter_repo": False},
     "budget": {"gpu_expected": True, "units_per_hour": True, "throughput_tokens_per_s": True,
@@ -167,6 +167,15 @@ def validate(cfg: dict, *, filename: str | None = None, allow_unpinned: bool = F
     for k in ("lr", "epochs", "per_device_batch", "grad_acc"):
         if not isinstance(o[k], (int, float)) or o[k] <= 0:
             errs.append(f"optim.{k} must be > 0")
+    if cfg["checkpoint"].get("save_strategy") not in (None, "steps", "epoch"):
+        errs.append("checkpoint.save_strategy must be steps|epoch")
+    if cfg["eval"].get("select_by") not in (None, "eval_loss", "probe"):
+        errs.append("eval.select_by must be eval_loss|probe")
+    sae = o.get("stop_after_epochs")
+    if sae is not None and cfg["checkpoint"].get("save_strategy") != "epoch":
+        errs.append("optim.stop_after_epochs needs checkpoint.save_strategy: epoch (the arm is the epoch-end save)")
+    if sae is not None and (not isinstance(sae, (int, float)) or not 0 < sae <= o["epochs"]):
+        errs.append("optim.stop_after_epochs must be in (0, optim.epochs]")
 
     if not allow_unpinned:
         for name in unpinned_fields(cfg):
@@ -237,11 +246,14 @@ def to_train_cfg(cfg: dict) -> dict:
         "wsd_decay_ratio": o.get("wsd_decay_ratio", 0.1), "wsd_min_lr_ratio": o.get("wsd_min_lr_ratio", 0.0),
         "weight_decay": o["weight_decay"], "max_grad_norm": o["max_grad_norm"], "batch": o["per_device_batch"],
         "grad_acc": o["grad_acc"], "epochs": o["epochs"], "max_steps": o.get("max_steps", -1),
+        "stop_after_epochs": o.get("stop_after_epochs"),
         "eval_steps": e["eval_steps"], "early_stopping_patience": e["early_stopping_patience"],
         "save_steps": c["save_steps"], "save_total_limit": c["save_total_limit"], "ckpt_dir": c["local_dir"],
         "hub_ckpt_repo": c["hub_repo"], "hub_keep_last": c.get("hub_keep_last", 0),
         "seed": r["seed"], "data_seed": r["data_seed"],
         "run_dir": out["run_dir"], "model_dir": out["model_dir"],
+        **({"save_strategy": c["save_strategy"]} if c.get("save_strategy") else {}),
+        **({"select_by": e["select_by"]} if e.get("select_by") else {}),
         "_run_yaml": cfg.get("_source"), "_unpinned": cfg.get("_unpinned", False),
         "_gate": cfg["gate"], "_budget": cfg["budget"],
     }

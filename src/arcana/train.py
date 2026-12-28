@@ -45,6 +45,9 @@ DEFAULTS = {
     # "probe": keep every checkpoint and deliver the last; arcana.probe then selects by closed-book QA accuracy on the
     # dev probe (eval_loss on unseen documents selects the model that memorised least — the round 1-9 mistake)
     "select_by": "eval_loss",
+    # stop at the end of this epoch while the LR schedule still spans `epochs` (E1: epoch 1 of a 5-epoch cosine, so
+    # the arm matches round-10 checkpoint-41); None = train all epochs (previous behaviour)
+    "stop_after_epochs": None,
 }
 LINEAR = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
@@ -90,6 +93,25 @@ def wsd_lambda(total_steps: int, warmup_ratio: float, decay_ratio: float, min_lr
         frac = min(1.0, (step - stable_end) / max(1, total - stable_end))
         return min_lr_ratio + (1.0 - min_lr_ratio) * (1.0 - frac)
     return f
+
+
+def should_stop_after_epoch(epoch: float | None, stop_after: float | None) -> bool:
+    """True once training has completed `stop_after` epochs (epoch counters are floats, hence the tolerance)."""
+    return stop_after is not None and epoch is not None and epoch >= stop_after - 1e-6
+
+
+def precision_probe(model) -> dict:
+    """What the frozen base actually runs in: weight dtypes and quantized linear class names (bitsandbytes Int8 /
+    4-bit), so the training log shows bf16 vs int8 explicitly (E1 must reproduce round-10 precision)."""
+    dtypes, qclasses = {}, {}
+    for name, mod in model.named_modules():
+        cls = type(mod).__name__
+        if any(k in cls for k in ("Int8", "8bit", "4bit", "Params4bit")):
+            qclasses[cls] = qclasses.get(cls, 0) + 1
+        w = getattr(mod, "weight", None)
+        if w is not None and "lora_" not in name:
+            dtypes[str(w.dtype)] = dtypes.get(str(w.dtype), 0) + 1
+    return {"weight_dtypes": dtypes, "quantized_modules": qclasses}
 
 
 def hub_checkpoint_steps(files) -> list[int]:
@@ -196,6 +218,7 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
         model = FastLanguageModel.get_peft_model(model, r=cfg["lora_r"], lora_alpha=cfg["lora_alpha"],
                                                  lora_dropout=cfg["lora_dropout"], target_modules=target,
                                                  use_gradient_checkpointing="unsloth", random_state=cfg["seed"])
+    print(f"PRECISION_PROBE {json.dumps(precision_probe(model))}", flush=True)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
 
@@ -338,8 +361,15 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
             raise RuntimeError("HF_TOKEN is required to push checkpoints to the private hub repo (rule 8)")
         hub_cb = HubCheckpoints(cfg["hub_ckpt_repo"], cfg["hub_keep_last"], token)
 
+    class StopAfterEpochs(TrainerCallback):
+        def on_epoch_end(self, a, state, control, **kw):
+            if should_stop_after_epoch(state.epoch, cfg.get("stop_after_epochs")):
+                print(f"STOP_AFTER_EPOCHS epoch={state.epoch} step={state.global_step} "
+                      f"(schedule spans {cfg['epochs']} epochs)", flush=True)
+                control.should_training_stop = True  # the epoch-end save still runs (save_strategy=epoch)
+
     eval_cb = EvalOnSave()
-    cbs = [Log()] + ([hub_cb] if hub_cb else [])
+    cbs = [Log()] + ([hub_cb] if hub_cb else []) + ([StopAfterEpochs()] if cfg.get("stop_after_epochs") else [])
     if va is not None and not smoke:
         cbs.append(eval_cb)
         if cfg["early_stopping_patience"]:
@@ -408,7 +438,7 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
         if (Path(cfg["dataset"]) / "manifest.json").exists() else None,
         "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
         "run_yaml": cfg.get("_run_yaml"), "unpinned": cfg.get("_unpinned"), "base_revision": cfg.get("base_revision"),
-        "lr_scheduler": cfg["lr_scheduler"], "seed": cfg["seed"], "data_seed": cfg.get("data_seed"),
+        "lr_scheduler": cfg["lr_scheduler"], "stop_after_epochs": cfg.get("stop_after_epochs"), "seed": cfg["seed"], "data_seed": cfg.get("data_seed"),
         "ckpt_repo": cfg.get("hub_ckpt_repo"),
     }
     Path(cfg["run_dir"], "smoke.json" if smoke else "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")

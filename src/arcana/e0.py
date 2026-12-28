@@ -166,7 +166,8 @@ def cmd_gen(a) -> int:
     splits = load_splits(cfg, a.data)
     out = Path(a.out, "answers")
     out.mkdir(parents=True, exist_ok=True)
-    ck = {Path(p).name: str(p) for p in sorted(Path(a.ckpt_dir).glob("checkpoint-*")) if (p / "adapter_config.json").exists()}
+    # any adapter folder (E0: checkpoint-*; E1 adds its arm folder next to checkpoint-41)
+    ck = {Path(p).name: str(p) for p in sorted(Path(a.ckpt_dir).iterdir()) if (p / "adapter_config.json").exists()}
     missing = [m for m in cfg["models"] if m != "base" and m not in ck]
     if missing:
         raise SystemExit(f"E0_MISSING_CHECKPOINTS {missing}")
@@ -310,7 +311,11 @@ def cmd_judge(a) -> int:
 
     cal_f = out / "judge_calibration.json"
     if not cal_f.exists():
-        cal = calibration_set(splits["dev"], jc["calibration_items"], cfg["seed"])
+        if jc.get("calibration_version", 1) == 2:  # E1: valid corruptions only (decision 2026-12-28T10:11:27Z)
+            from .e1 import calibration_set_v2
+            cal = calibration_set_v2(splits["dev"], jc["calibration_items"], cfg["seed"])
+        else:
+            cal = calibration_set(splits["dev"], jc["calibration_items"], cfg["seed"])
         run(cal)
         rep = calibration_report(cal)
         rep["passed"] = (rep["gold_vs_swapped_accuracy"] >= jc["calibration_min_accuracy"]

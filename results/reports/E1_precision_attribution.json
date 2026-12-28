@@ -1,0 +1,13 @@
+{
+ "question": "Did round 10 train its LoRA on a bf16 or an int8 frozen base? (E1 build step 1)",
+ "verdict": "undetermined",
+ "evidence": {
+  "11_EVALUATION/E0/precision_attribution.json": "round10_lines 0, round12_lines 5; the original round-10 training log was lost, so 0 lines is not proof of bf16",
+  "ckpt repo run/config.json": "load_in_4bit false, optim adamw_8bit, base unsloth/Qwen3-8B unpinned; no precision field",
+  "checkpoint-41 adapter_config.json / README.md": "no quantization config; adapter saved in fp32 (1,396,772,216 bytes = 349,175,808 LoRA params x 4)",
+  "ckpt repo run/metrics.jsonl": "steps 5 -> 205 in 932 s = 4.66 s/step at 32,768 tokens/step (about 7,030 tokens/s); descriptive, no int8 reference throughput exists (round-12 ckpt repo has no run files)",
+  "audit_r10_phase2/precision_attribution.json": "not present (the file was written under 11_EVALUATION/E0)"
+ },
+ "consequence": "Decision 2026-12-28T10:11:27Z: E1 trains on the same GPU class as round 10 (A100-80GB) through the same code path; train.py now prints PRECISION_PROBE (weight dtypes and quantized module classes) so the E1 log states its precision explicitly.",
+ "date": "2026-12-28"
+}

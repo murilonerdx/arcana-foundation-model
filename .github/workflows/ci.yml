@@ -39,6 +39,9 @@ jobs:
           tests/test_augcpt2.py
           tests/test_benchv3.py
           tests/test_probe.py
+          src/arcana/e1.py
+          src/arcana/selfreplay.py
+          tests/test_e1.py
       - name: Byte-compile all sources
         run: python -m compileall -q src tests scripts
       - name: Pytest
