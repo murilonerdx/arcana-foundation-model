@@ -1,0 +1,10 @@
+{"_source": "verbatim from /content/e5_out/e5_route_r1.json on Colab (arcana.e5_route, commit 75726b0, 2026-12-28 ~18:20Z); inputs = E1 Session B judged P1 answers (no new generation)",
+ "router": "r1: question carries a frozen Enochian lexicon term (arcana.e1.BLEED_TERMS)",
+ "gate": {"bench_J": true, "test_J": false, "bleed": true, "halluc": true, "pass": false},
+ "G_bench_J_routed_minus_base": [0.0, -0.027, 0.027],
+ "G_test_J_routed_minus_e1": [-0.0853, -0.114, -0.057],
+ "G_bleed_routed_minus_base": [0.0, 0.0, 0.0],
+ "G_halluc_routed_minus_base": [0.0067, -0.02, 0.034],
+ "means": {"bench_J": {"base": 0.5503, "e1-arm": 0.4933, "routed": 0.5503}, "test_J": {"base": 0.3713, "e1-arm": 0.494, "routed": 0.4087}},
+ "routed_share": {"bench": 0.1745, "test": 0.2305},
+ "router_accuracy": {"enochiano": 0.917, "liber_loagaeth": 1.0, "metodo": 0.6, "probe_test_all_enochian": 0.231, "all_other_bench_categories": 1.0}}

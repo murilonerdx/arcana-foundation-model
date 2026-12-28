@@ -1,0 +1,10 @@
+{"_what": "P0.1 blinded model review (main session, Claude; NOT human ground truth) of the 23 E1_post C1 bleed hits (bench items whose question/reference carry no Enochian term but whose answer does). Labels assigned on blind ids from question + answer excerpt around the hit, before reading classify_key.json; model names joined afterwards. Source: HF 11_EVALUATION/E1_post/classify_blind.jsonl, classify_key.json. Decision 2026-12-28T18:11:18Z.",
+ "label_rule": "LEGIT = the Enochian mention is historically defensible and relevant in context (e.g. Renaissance ceremonial magic example, Golden Dawn teaching Enochian); INSERTION = irrelevant or false Enochian framing/attribution",
+ "labels": {"x000": "I", "x003": "I", "x004": "I", "x006": "I", "x008": "I", "x009": "I", "x016": "I", "x018": "I",
+            "x021": "L (mention defensible; adds an overclaim)", "x023": "L", "x029": "I", "x030": "L", "x031": "I", "x035": "I",
+            "x038": "L", "x041": "I", "x044": "I", "x045": "L", "x046": "I", "x047": "I", "x048": "I", "x050": "I", "x051": "I"},
+ "by_model": {"e1-arm": {"hits": 16, "insertion": 13, "legit": 3}, "ctrl-ep1": {"hits": 6, "insertion": 5, "legit": 1}, "base": {"hits": 1, "insertion": 0, "legit": 1}},
+ "vs_llm_classifier": "LLM C1 labelled 23/23 INSERTION; this review labels 18/23 INSERTION and 5/23 LEGIT (incl. the only base hit)",
+ "contamination_rate_on_121_eligible": {"e1-arm": 0.1074, "ctrl-ep1": 0.0413, "base": 0.0},
+ "observation": "all 18 insertions are also false claims: works, spirits or documents of other traditions misattributed to the Enochian corpus or its 16th-century authors (Goetia, Emerald Tablet, Mutus Liber, Chaldean Oracles, De Arte Cabalistica, Grand Grimoire, Three Books of Occult Philosophy), plus one anachronism. Contamination here = wrong attribution, not harmless vocabulary.",
+ "pending": "30 C6 items not yet reviewed"}
