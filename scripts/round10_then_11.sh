@@ -20,6 +20,9 @@ SETUP_SECONDS=${SETUP_SECONDS:-1200}
 MAX_CHUNKS_CAP=${MAX_CHUNKS_CAP:-20000}
 TOKENS_PER_CHUNK=${TOKENS_PER_CHUNK:-1000}
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
+LIVE=/content/drive/MyDrive/ASTARON_NEXUS/17_LOGS/live
+persist() { mkdir -p "$LIVE" 2>/dev/null && for f in /content/*.log; do cp -f "$f" "$LIVE/" 2>/dev/null; done; }
+# logs leave the VM before the auto-off can unassign it (the round-10 log was lost that way on 2026-12-28)
 
 say "CHAIN_WAIT round 10"
 while ! grep -qa "ROUND10_DONE" "$L10" 2>/dev/null; do
@@ -28,7 +31,7 @@ while ! grep -qa "ROUND10_DONE" "$L10" 2>/dev/null; do
     grep -qa "ROUND10_DONE" "$L10" 2>/dev/null && break
     say "ROUND10_ENDED_WITHOUT_DONE (crash or stop) - round 11 not launched"
     tail -n 5 "$L10" 2>/dev/null
-    say "CHAIN_DONE"; exit 0
+    persist; say "CHAIN_DONE"; exit 0
   fi
   sleep 60
 done
@@ -38,7 +41,7 @@ say "ROUND10_GATE $VERDICT"
 grep -a "PROBE_GATE" "$L10" | tail -n 1
 if [ "$VERDICT" != "PASS" ]; then
   say "round 11 not launched (gate $VERDICT): no further knowledge-training spend"
-  say "CHAIN_DONE"; exit 0
+  persist; say "CHAIN_DONE"; exit 0
 fi
 
 num() { grep -a "$1" "$L10" | tail -n 1 | grep -oE "$2[0-9]+" | grep -oE "[0-9]+"; }
@@ -48,7 +51,7 @@ TR=$(num "TRAIN_SECONDS" "SECONDS ")
 PR=$(num "PROBE_SECONDS" "SECONDS ")
 if [ -z "$CH" ] || [ -z "$TT" ] || [ -z "$TR" ] || [ -z "$PR" ]; then
   say "SIZING_INPUTS_MISSING ch=$CH teacher=$TT train=$TR probe=$PR - round 11 not launched"
-  say "CHAIN_DONE"; exit 0
+  persist; say "CHAIN_DONE"; exit 0
 fi
 read -r CHUNKS EST_H <<<"$(python3 - "$CH" "$TT" "$TR" "$PR" "$MAX_HOURS" "$SETUP_SECONDS" "$MAX_CHUNKS_CAP" <<'PY'
 import sys
@@ -62,7 +65,7 @@ PY
 say "SIZING r10: chunks=$CH teacher_s=$TT train_s=$TR probe_s=$PR -> r11 chunks=$CHUNKS est_hours=$EST_H (cap ${MAX_HOURS} h)"
 if [ "${CHUNKS:-0}" -le "$CH" ]; then
   say "round 11 would not be larger than round 10 within the cap - not launched"
-  say "CHAIN_DONE"; exit 0
+  persist; say "CHAIN_DONE"; exit 0
 fi
 
 export TARGET_TOKENS=$(( CHUNKS * TOKENS_PER_CHUNK ))
@@ -72,4 +75,4 @@ cd /content/arcana && git pull -q --ff-only || true
 bash scripts/round11_full.sh >> /content/round11_full.log 2>&1
 say "ROUND11_EXIT $? (log /content/round11_full.log)"
 tail -n 3 /content/round11_full.log
-say "CHAIN_DONE"
+persist; say "CHAIN_DONE"

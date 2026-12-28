@@ -23,6 +23,7 @@ import json
 import re
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from .benchv3 import score_v3
@@ -70,8 +71,14 @@ class Engine:
         from vllm.lora.request import LoRARequest
 
         self.LoRARequest = LoRARequest
-        self.llm = LLM(model=base, max_model_len=4096, gpu_memory_utilization=0.88, enable_prefix_caching=True,
-                       enable_lora=True, max_lora_rank=max_lora_rank, max_loras=1)
+        kw = {"model": base, "max_model_len": 4096, "enable_prefix_caching": True, "enable_lora": True,
+              "max_lora_rank": max_lora_rank, "max_loras": 1}
+        try:
+            self.llm = LLM(gpu_memory_utilization=0.85, **kw)
+        except Exception:  # noqa: BLE001 - CUDA-graph capture with LoRA can fail (memory): retry eager, smaller pool
+            traceback.print_exc()
+            print("PROBE_ENGINE_RETRY enforce_eager=True gpu_memory_utilization=0.75", flush=True)
+            self.llm = LLM(gpu_memory_utilization=0.75, enforce_eager=True, **kw)
         self.tok = self.llm.get_tokenizer()
         self.sp = SamplingParams(temperature=0.0, max_tokens=max_new)
         self.n = 0
@@ -126,11 +133,20 @@ def cmd_run(a) -> int:
     sel = {}
     base_dev = score_probe(dev, eng.answer([i["question"] for i in dev], None))
     sel["base"] = save(out, "dev_base", base_dev, {"model": a.base})["mean"]
+    print(f"PROBE_DEV base mean={sel['base']:.3f}", flush=True)
     for ck in cks:
         name = Path(ck).name
-        rows = score_probe(dev, eng.answer([i["question"] for i in dev], ck))
+        try:
+            rows = score_probe(dev, eng.answer([i["question"] for i in dev], ck))
+        except Exception:  # noqa: BLE001 - one bad adapter must not lose the others
+            traceback.print_exc()
+            print(f"PROBE_DEV_ADAPTER_FAILED {name}", flush=True)
+            continue
         sel[name] = save(out, f"dev_{name}", rows, {"model": a.base, "adapter": ck})["mean"]
         print(f"PROBE_DEV {name} mean={sel[name]:.3f} (base {sel['base']:.3f})", flush=True)
+    if len(sel) == 1:
+        print("PROBE_FAIL every adapter failed to load", flush=True)
+        return 3
     best_name = max((k for k in sel if k != "base"), key=lambda k: sel[k])
     best = next(ck for ck in cks if Path(ck).name == best_name)
     selection = {"dev_means": sel, "best": best_name, "best_path": best, "selected_on": "dev probe"}
