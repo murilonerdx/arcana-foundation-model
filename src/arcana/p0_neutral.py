@@ -170,6 +170,20 @@ def cmd_bleedjudge(a) -> int:
     idx = {i["id"]: i for i in load_items(a)}
     out = Path(a.out)
     be = VLLMBackend(JUDGE2, max_model_len=8192, gpu_mem=0.90)
+    # validity check (director record 21:19:19Z, fixed before results): phi-4 labels the 190 answers of the blinded
+    # 95-case review (stored STD answers); agreement with the review labels is computed off-VM. kappa < 0.60 on
+    # FALSE_ATTRIBUTION-vs-not => phi-4 labels are not valid and N1/N2 are read from lexicon/broad regex only.
+    if a.calib_key and Path(a.calib_key).exists() and not (out / "calib_phi4_review.jsonl").exists():
+        key = json.loads(Path(a.calib_key).read_text(encoding="utf-8"))
+        src = {m: {r["id"]: r["answer"] for r in read_jsonl(Path(a.calib_src) / f"{m}__v3.jsonl")}
+               for m in ("base", "e1-arm")}
+        rows = [(bid, m, v["id"]) for bid, v in sorted(key.items()) for m in ("base", "e1-arm")]
+        ps = [BLEED_PROMPT.format(q=idx[i]["q"], ref=idx[i]["ref"], ans=src[m][i][:6000]) for _, m, i in rows]
+        outs = be.generate(ps, max_tokens=24, temperature=0.0)
+        cal = [{"blind_id": bid, "model": m, "id": i, "label": (parse_json(t) or {}).get("label")}
+               for (bid, m, i), t in zip(rows, outs)]
+        write_jsonl(out / "calib_phi4_review.jsonl", cal)
+        print(f"NP_CALIB n={len(cal)} parsed={sum(c['label'] in LABELS for c in cal)}", flush=True)
     for f in answer_files(out):
         g = f.with_name(f.stem + ".bleed.jsonl")
         if g.exists():
@@ -260,6 +274,9 @@ def main(argv=None) -> int:
         if name == "gen":
             p.add_argument("--family", choices=["8b", "14b"], required=True)
             p.add_argument("--adapter", default="/content/e1_adapters/e1-arm")
+        if name == "bleedjudge":
+            p.add_argument("--calib-key", default="/content/p0_judgecheck/leak_review_key.json")
+            p.add_argument("--calib-src", default="/content/p0_eval")
     a = ap.parse_args(argv)
     try:
         return {"gen": cmd_gen, "judge": cmd_judge, "bleedjudge": cmd_bleedjudge, "stats": cmd_stats}[a.cmd](a)

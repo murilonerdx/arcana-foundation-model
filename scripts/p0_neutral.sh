@@ -15,6 +15,9 @@ fin() { python3 scripts/sync_artifacts_hf.py put "$OUT" 11_EVALUATION/P0/neutral
   cp -f /content/p0_neutral.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/p0_neutral; kill $SYNC; }
 fail() { say "NP_FAILED $*"; fin; exit 1; }
 say "NP_START"
+# hard stop at 2.0 h (eval-only cap, budget-guard GO); kills only this job's python stages, runtime stays on
+( sleep 7200; say "NP_HARD_STOP 2h"; pkill -f "arcana.p0_neutral" ) &
+STOPPER=$!
 for f in $BV/drafts_test.jsonl $DATA/probe_test.jsonl $DATA/arcana_bench_v2.jsonl $DATA/contaminated_ids.json $AD/adapter_config.json; do
   [ -s "$f" ] || fail "preflight missing $f"; done
 python3 -c "from huggingface_hub import HfApi; a=HfApi(); print('NP_PREFLIGHT', {m: a.model_info(m).sha for m in ['Qwen/Qwen3-8B','Qwen/Qwen3-14B','mistralai/Mistral-Small-3.2-24B-Instruct-2506','microsoft/phi-4']})" || fail "model shas"
@@ -25,4 +28,5 @@ python3 -m arcana.p0_neutral judge $A || fail judge
 python3 -m arcana.p0_neutral bleedjudge $A || fail bleedjudge
 python3 -m arcana.p0_neutral stats $A || fail stats
 say "NP_DONE"
+kill $STOPPER 2>/dev/null
 fin
