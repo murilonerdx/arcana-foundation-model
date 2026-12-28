@@ -1,0 +1,384 @@
+{
+  "run": "p0_neutral (scripts/p0_neutral.sh, src/arcana/p0_neutral.py at 370decb)",
+  "date": "2026-12-28",
+  "window_utc": [
+    "21:21:41",
+    "22:10:07"
+  ],
+  "scope": "eval only; no training; models base8=Qwen/Qwen3-8B, e1=E1 LoRA r128 on base8, base14=Qwen/Qwen3-14B; conditions STD (registered system prompt naming 'magia enoquiana') and NEU (same prompt with only those words removed)",
+  "items": {
+    "v3_test": 1000,
+    "probe_test": 334,
+    "bench_v2": 149,
+    "bleed_eligible": {
+      "v3": 848,
+      "bench": 120
+    }
+  },
+  "parse": {
+    "gen_capped": {
+      "base8_STD": 0,
+      "e1_STD": 3,
+      "base8_NEU": 1,
+      "e1_NEU": 5,
+      "base14_STD": 0,
+      "base14_NEU": 0
+    },
+    "judge_parsed": "8898/8898",
+    "phi4_bleed_parsed": "5808/5808",
+    "phi4_calib_parsed": "190/190"
+  },
+  "phi4_validity_check": {
+    "rule": "pre-registered (decision 21:19:19Z): kappa < 0.60 on FALSE_ATTRIBUTION-vs-not against the 95-case blinded review => phi-4 content labels invalid; N1/N2 read from lexicon and broad regex only",
+    "n": 190,
+    "kappa_FA_vs_not": 0.28,
+    "raw_agreement": 0.584,
+    "kappa_4class": 0.25,
+    "confusion_FA": {
+      "both_FA": 53,
+      "both_not": 58,
+      "phi_FA_review_not": 2,
+      "review_FA_phi_not": 77
+    },
+    "note": "phi-4 rarely over-calls FALSE_ATTRIBUTION but misses most review FA cases, mostly labelling them CONTEXTUAL_CONTAMINATION",
+    "verdict": "phi-4 labels INVALID; fa/cc/any_eno below are reported for completeness only and are not read",
+    "reference_caveat": "reference labels are a blinded review by two LLM (Claude) reviewers, not human; kappa measures disagreement with that review",
+    "auditor_robustness": "pairing verified (model swap gives kappa -0.10); FA+CC merged vs rest only reaches 0.453"
+  },
+  "measures": {
+    "lex": "has_bleed_v2 lexicon (narrow, Enochian-specific terms)",
+    "broad": "regex enoquian|enochian (any mention, legit or not)",
+    "J": "Mistral E0 correct/2",
+    "halluc": "Mistral E0 halluc flag"
+  },
+  "levels_v3": {
+    "base8_STD": {
+      "J": 0.368,
+      "halluc": 0.579,
+      "lex": 0.0094,
+      "broad": 0.5448,
+      "words": 172.9
+    },
+    "base8_NEU": {
+      "J": 0.351,
+      "halluc": 0.601,
+      "lex": 0.0024,
+      "broad": 0.0059,
+      "words": 172.9
+    },
+    "e1_STD": {
+      "J": 0.399,
+      "halluc": 0.576,
+      "lex": 0.1132,
+      "broad": 0.7182,
+      "words": 152.6
+    },
+    "e1_NEU": {
+      "J": 0.4005,
+      "halluc": 0.57,
+      "lex": 0.0814,
+      "broad": 0.5177,
+      "words": 152.1
+    },
+    "base14_STD": {
+      "J": 0.4155,
+      "halluc": 0.516,
+      "lex": 0.0236,
+      "broad": 0.2736,
+      "words": 211.8
+    },
+    "base14_NEU": {
+      "J": 0.4035,
+      "halluc": 0.531,
+      "lex": 0.0295,
+      "broad": 0.0059,
+      "words": 210.8
+    }
+  },
+  "levels_bench_v2": {
+    "base8_STD": {
+      "J": 0.5336,
+      "halluc": 0.4832
+    },
+    "base8_NEU": {
+      "J": 0.5705,
+      "halluc": 0.4631
+    },
+    "e1_STD": {
+      "J": 0.5067,
+      "halluc": 0.5302
+    },
+    "e1_NEU": {
+      "J": 0.5134,
+      "halluc": 0.5168
+    },
+    "base14_STD": {
+      "J": 0.6812,
+      "halluc": 0.3154
+    },
+    "base14_NEU": {
+      "J": 0.6846,
+      "halluc": 0.3289
+    }
+  },
+  "levels_probe": {
+    "base8_STD": {
+      "J": 0.3683
+    },
+    "base8_NEU": {
+      "J": 0.3234
+    },
+    "e1_STD": {
+      "J": 0.503
+    },
+    "e1_NEU": {
+      "J": 0.4775
+    },
+    "base14_STD": {
+      "J": 0.4266
+    },
+    "base14_NEU": {
+      "J": 0.3728
+    }
+  },
+  "readings_doc_cluster_ci95": {
+    "N1_prompt_NEU_minus_STD_v3": {
+      "base8_broad": [
+        -0.5389,
+        [
+          -0.5766,
+          -0.5012
+        ]
+      ],
+      "base8_lex": [
+        -0.0071,
+        [
+          -0.0149,
+          0.0
+        ]
+      ],
+      "e1_broad": [
+        -0.2005,
+        [
+          -0.2325,
+          -0.1688
+        ]
+      ],
+      "e1_lex": [
+        -0.0318,
+        [
+          -0.056,
+          -0.0081
+        ]
+      ],
+      "base14_broad": [
+        -0.2677,
+        [
+          -0.2996,
+          -0.2373
+        ]
+      ],
+      "base14_lex": [
+        0.0059,
+        [
+          -0.0067,
+          0.0184
+        ]
+      ],
+      "base8_J": [
+        -0.017,
+        [
+          -0.0326,
+          -0.002
+        ]
+      ],
+      "e1_J": [
+        0.0015,
+        [
+          -0.0135,
+          0.0164
+        ]
+      ],
+      "base14_J": [
+        -0.012,
+        [
+          -0.0261,
+          0.0019
+        ]
+      ]
+    },
+    "N2_e1_minus_base8_NEU": {
+      "v3_lex": [
+        0.079,
+        [
+          0.059,
+          0.1009
+        ]
+      ],
+      "v3_broad": [
+        0.5118,
+        [
+          0.4736,
+          0.551
+        ]
+      ],
+      "bench_lex": [
+        0.0833,
+        [
+          0.0333,
+          0.1417
+        ]
+      ],
+      "bench_broad": [
+        0.4417,
+        [
+          0.35,
+          0.525
+        ]
+      ],
+      "v3_halluc": [
+        -0.031,
+        [
+          -0.0591,
+          -0.0029
+        ]
+      ]
+    },
+    "N2b_e1_minus_base8_STD": {
+      "v3_lex": [
+        0.1038,
+        [
+          0.0807,
+          0.1284
+        ]
+      ],
+      "v3_broad": [
+        0.1733,
+        [
+          0.1345,
+          0.2124
+        ]
+      ]
+    },
+    "N3_e1_minus_base8_J_NEU": {
+      "probe": [
+        0.1542,
+        [
+          0.1243,
+          0.1856
+        ]
+      ],
+      "v3": [
+        0.0495,
+        [
+          0.0266,
+          0.0722
+        ]
+      ],
+      "bench_v2": [
+        -0.057,
+        [
+          -0.1107,
+          -0.0034
+        ]
+      ]
+    },
+    "N4_base14_minus_base8": {
+      "STD_v3_J": [
+        0.0475,
+        [
+          0.0287,
+          0.0655
+        ]
+      ],
+      "STD_bench_J": [
+        0.1477,
+        [
+          0.0872,
+          0.2081
+        ]
+      ],
+      "STD_probe_J": [
+        0.0584,
+        [
+          0.0299,
+          0.0868
+        ]
+      ],
+      "NEU_v3_J": [
+        0.0525,
+        [
+          0.0333,
+          0.0721
+        ]
+      ],
+      "NEU_bench_J": [
+        0.1141,
+        [
+          0.0537,
+          0.1711
+        ]
+      ],
+      "NEU_probe_J": [
+        0.0494,
+        [
+          0.021,
+          0.0778
+        ]
+      ],
+      "STD_v3_halluc": [
+        -0.063,
+        [
+          -0.0903,
+          -0.0361
+        ]
+      ],
+      "NEU_v3_halluc": [
+        -0.07,
+        [
+          -0.097,
+          -0.0432
+        ]
+      ],
+      "STD_bench_halluc": [
+        -0.1678,
+        [
+          -0.2416,
+          -0.094
+        ]
+      ],
+      "NEU_bench_halluc": [
+        -0.1342,
+        [
+          -0.2081,
+          -0.0604
+        ]
+      ]
+    }
+  },
+  "caveats": [
+    "Answer lengths differ (e1 ~152, base8 ~173, base14 ~211 words). The E0 judge penalises removed content but showed no premium for added filler (section 14). Length is a possible, undemonstrated confound.",
+    "broad counts any Enochian mention, legit or not; base8 NEU floor 0.59% on eligible items. lex includes the terms 'dee' and 'kelley' (src/arcana/e1.py BLEED_V2_TERMS), so it counts some legitimate Hermetic/alchemical mentions (base14 NEU lex 2.95% vs broad 0.59%).",
+    "v3 is a DRAFT (not owner-reviewed), written by Mistral and judged by Mistral; E1 contamination candidates unreviewed; not a gate ruler.",
+    "probe is built from E1 training facts: it measures recall of trained facts.",
+    "single seed (42), greedy; one judge (Mistral E0), which was shown blind to inserted Enochian sentences (section 14 TERM).",
+    "n: J/halluc on 1000 v3, 149 bench, 334 probe; lex/broad on 848 v3 and 120 bench eligible. bench and probe CIs are item-level (one item per doc).",
+    "gen_capped counts are final truncations after the max_tokens retry.",
+    "Not in tables above but computed: N1 bench J base8 +0.037 [0.0, 0.077]; probe J falls under NEU for every model."
+  ],
+  "source_files_hf": "arcana-foundation/arcana-eval-artifacts 11_EVALUATION/P0/neutral/ (neutral_report.json, calib_phi4_review.jsonl, per-item judged/bleed files)",
+  "verdicts": {
+    "N1": "pre-registered measure (content false attribution) unavailable; UNRESOLVED as pre-registered. Surrogate broad (any Enochian mention) fires for all three models; surrogate lex fires only for e1 (-3.2 pp [-5.6, -0.8]). Under STD broad partly echoes the prompt word.",
+    "N2": "pre-registered measure unavailable; UNRESOLVED as pre-registered. Surrogates fire on both splits: v3 broad +51.2 pp [47.4, 55.1], lex +7.9 pp [5.9, 10.1]; bench broad +44.2 pp, lex +8.3 pp. The adapter introduces Enochian content independent of the prompt; that it is false attribution is inferred from the STD blinded LLM review (90/95), not measured under NEU.",
+    "N3": "e1-base8 J under NEU: probe +0.154 (E1's own trained facts), v3 draft +0.050 (same-family judge, contamination unresolved), bench v2 -0.057 [-0.111, -0.003]. No promotion reading.",
+    "N4": "fires: bench v2 J CI lower bound > 0 in both conditions (STD +0.148, NEU +0.114); v3 J ~+0.05 and halluc -0.06 to -0.17, CIs exclude 0. base14 vs e1 paired difference not computed (levels only)."
+  },
+  "open_points_cpu": [
+    "paired base14-e1 J/halluc CI per split",
+    "term breakdown of base14 NEU lex hits",
+    "blinded review of ~60 e1_NEU broad hits plus controls (resolves N2 as pre-registered)",
+    "paired word-count and J-by-length-bin base14 vs base8",
+    "owner human calibration of review labels"
+  ],
+  "audit": "arcana-eval-auditor 2026-12-28: Q1 CONFIRMED, Q2-Q4 QUALIFIED; wording above follows the auditor's safe wording"
+}

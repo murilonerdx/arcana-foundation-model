@@ -510,3 +510,30 @@ têm termo nas duas respostas.
 - uma medida de vazamento por conteúdo (o juiz rotula as categorias acima em todas as respostas), não por lista de
   termos;
 - reavaliar com o prompt de sistema neutro, sem "magia enoquiana", como condição separada, sem mudar a régua registrada.
+
+## 16. Prompt neutro e teto de tamanho Qwen3-14B (2026-12-28, 21:21–22:10Z)
+
+Avaliação apenas, sem treino. 0,81 h A100, 10,6 unidades. Modelos: Qwen3-8B base, E1 (LoRA r128), Qwen3-14B base. Condições: STD (prompt registrado, que cita "magia enoquiana") e NEU (mesmo prompt sem essas duas palavras). Itens: v3 1000 (848 elegíveis para vazamento), probe 334, bench v2 149 (120 elegíveis). Leituras N1–N4 pré-registradas no commit c5801e7. Resumo: `results/p0/neutral_summary.json`. Auditado por arcana-eval-auditor (Q1 confirmado, Q2–Q4 qualificados); o texto abaixo segue a redação segura do auditor.
+
+### 16.1 Validade do phi-4: reprovado
+Rótulos de conteúdo do phi-4 contra a revisão cega de 95 casos (seção 15): kappa 0,28 (FALSE_ATTRIBUTION vs resto, n=190; limite 0,60 fixado antes). O phi-4 quase nunca marca FA a mais (2), mas perde 77 FA da revisão, chamando-os de contaminação contextual ou legítimo. Regra aplicada: fa/cc/any_eno não são lidos. Ressalva: a referência é revisão por LLM, não humana.
+
+### 16.2 N1 e N2: sem resposta como pré-registrados; substitutos disparam
+- N1 (efeito do prompt, NEU−STD, v3): menção enoquiana qualquer (broad) cai em todos: base8 −53,9 pp [−57,7; −50,1], E1 −20,1 pp, 14B −26,8 pp. Léxico estreito cai só no E1 (−3,2 pp [−5,6; −0,8]). Sob STD, parte do broad é eco literal da palavra do prompt: o prompt induz menção, não prova atribuição falsa.
+- N2 (efeito do adaptador sob NEU, E1−base8): broad +51,2 pp [47,4; 55,1] (E1 51,8% vs base 0,6%), léxico +7,9 pp [5,9; 10,1]; bench v2 semelhante (+44,2 pp; +8,3 pp). O adaptador introduz conteúdo enoquiano independente do prompt. Que seja atribuição falsa é inferido da revisão STD (90/95), não medido sob NEU.
+- Léxico conta "dee"/"kelley" e por isso inclui menções legítimas (14B NEU léxico 2,95% vs broad 0,59%).
+
+### 16.3 N3: ganho do E1 pequeno e misto
+Sob NEU, E1−base8 J: probe +0,154 [0,124; 0,186] (fatos do próprio treino do E1), v3 +0,050 [0,027; 0,072] (rascunho escrito e julgado pela família Mistral, contaminação não resolvida), bench v2 −0,057 [−0,111; −0,003]. Sem leitura de promoção.
+
+### 16.4 N4: tamanho ajuda
+14B−8B dispara no bench v2 nas duas condições (J STD +0,148 [0,087; 0,208]; NEU +0,114 [0,054; 0,171]); v3 J ≈ +0,05 e halluc −0,06 a −0,17, ICs excluem 0. Em níveis (sem IC pareado ainda), o 14B sem treino fica acima do E1 no bench v2 (J 0,68 vs 0,51; halluc 0,32 vs 0,53), empata no v3 (0,40 vs 0,40), fica abaixo no probe (fatos treinados do E1) e não mostra a inserção enoquiana do E1.
+
+### 16.5 Ressalvas
+Comprimentos diferem (E1 ~152, base8 ~173, 14B ~211 palavras). O juiz E0 penaliza conteúdo removido mas não premiou enchimento (seção 14): comprimento é confusor possível, não demonstrado. Semente única, decodificação gulosa, um juiz (cego a frases enoquianas inseridas).
+
+### 16.6 Pendências baratas (CPU, arquivos no HF)
+IC pareado 14B−E1; termos que disparam o léxico no 14B; revisão cega de ~60 respostas E1 NEU com menção enoquiana mais controles (resolve N2 como pré-registrado); J por faixa de comprimento; calibração humana dos rótulos (opção do dono).
+
+### 16.7 Decisão
+Nenhum treino. Conforme registro 21:19:19Z: N2 (substituto) dispara, então o próximo passo proposto é correção do lado dos dados, apenas com autorização do dono. N4 dispara: tamanho registrado para a estratégia (14B como base candidata).
