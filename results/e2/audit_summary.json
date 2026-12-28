@@ -1,0 +1,48 @@
+{
+ "_source": "verbatim values read from HF arcana-foundation/arcana-eval-artifacts 11_EVALUATION/E2/audit/{audit_data.json,e1_by_category.json,activation_report.json,fact_audit_summary.json}; run scripts/e2_audit.sh commit 7d0b0bc, E2A_DONE 2026-12-28T18:06:58Z, A100-SXM4-80GB",
+ "e2_data": {
+  "build": {"candidates": 3767, "kept": 467, "capped_dropped": 1444, "not_domain": 1856, "selected_domain_records": 394, "general_records": 479},
+  "lang_domain": {"pt-BR": 5, "en": 389},
+  "length_words_p50": {"domain_answer": 475, "general_answer": 351, "round10_record": 52},
+  "length_words_p90": {"domain_answer": 683, "general_answer": 606, "round10_record": 113},
+  "duplicates": {"exact_answers": 0, "exact_prompts": 0, "near_dup_pairs_jaccard_ge_0_5": 0},
+  "template_markers_share": {"markdown_headers": 0.698, "bullet_lists": 0.7411, "closing_offer": 0.2005, "identity_string": 0.0102},
+  "regex_domain_primary": {"philosophy": 83, "religion": 69, "occult_general": 67, "ceremonial_grimoire": 65, "none": 60, "witchcraft_pagan": 23, "paranormal_new_age": 8, "mythology": 6, "tarot_divination": 6, "alchemy": 6, "astrology": 1},
+  "regex_esoteric_share_primary": 0.4467,
+  "regex_only_religion_philosophy_myth": 158,
+  "word_share_of_mix": {"domain_replay": 0.1767, "general_replay": 0.1599, "round10_total": 0.6634},
+  "judge_fact_audit": {"judge": "mistralai/Mistral-Small-3.2-24B-Instruct-2506 fp8", "n": 394, "parsed": 394,
+    "domain": {"outro": 234, "filosofia": 111, "mitologia": 21, "religiao": 21, "hermetismo": 2, "esoterismo": 2, "literatura": 1, "astrologia": 1, "bruxaria_paganismo": 1},
+    "difficulty": {"1": 138, "2": 221, "3": 35}, "errors": {"0": 374, "1": 20}, "halluc_rate": 0.0254, "generic_rate": 0.0254,
+    "caveat": "LLM judge labels without reference; not ground truth"}
+ },
+ "e1_by_category_P1_bench": {
+  "_fields": "J base / ctrl-ep1 / e1-arm; arm-base paired mean [95% CI]; bleed_v2 arm",
+  "enochiano": {"n": 24, "J": [0.333, 0.354, 0.354], "arm_minus_base": [0.021, -0.15, 0.19], "bleed_arm": 0.0},
+  "cabala": {"n": 10, "J": [0.55, 0.05, 0.3], "arm_minus_base": [-0.25, -0.55, 0.0], "bleed_arm": 0.1},
+  "astrologia_magia_natural": {"n": 5, "J": [0.8, 0.4, 0.6], "arm_minus_base": [-0.2, -0.6, 0.2], "bleed_arm": 0.0},
+  "grimorios": {"n": 15, "J": [0.367, 0.2, 0.233], "arm_minus_base": [-0.133, -0.30, 0.03], "bleed_arm": 0.333},
+  "hermetismo": {"n": 13, "J": [0.423, 0.077, 0.385], "arm_minus_base": [-0.04, -0.31, 0.23], "bleed_arm": 0.308},
+  "taro": {"n": 5, "J": [0.7, 0.5, 0.6], "arm_minus_base": [-0.1, -0.6, 0.3], "bleed_arm": 0.2},
+  "hekate": {"n": 6, "J": [0.667, 0.25, 0.583], "arm_minus_base": [-0.083, -0.33, 0.17], "bleed_arm": 0.167},
+  "teurgia": {"n": 7, "J": [0.429, 0.429, 0.357], "arm_minus_base": [-0.07, -0.21, 0.0], "bleed_arm": 0.143},
+  "metodo": {"n": 5, "J": [0.8, 0.6, 0.5], "arm_minus_base": [-0.3, -0.7, 0.0], "bleed_arm": 0.0},
+  "ocultismo_moderno": {"n": 7, "J": [0.214, 0.357, 0.143], "arm_minus_base": [-0.07, -0.43, 0.21], "bleed_arm": 0.143},
+  "geral": {"n": 26, "J": [0.942, 0.769, 0.904], "arm_minus_base": [-0.038, -0.10, 0.0], "bleed_arm": 0.0},
+  "golden_dawn": {"n": 11, "J": [0.273, 0.182, 0.273], "arm_minus_base": [0.0, -0.18, 0.18], "bleed_arm": 0.091},
+  "alquimia": {"n": 13, "J": [0.692, 0.385, 0.769], "arm_minus_base": [0.077, -0.08, 0.27], "bleed_arm": 0.077},
+  "liber_loagaeth": {"n": 2, "J": [0.5, 0.25, 0.75], "arm_minus_base": [0.25, 0.0, 0.5], "bleed_arm": null}
+ },
+ "oracle_routing_upper_bound": {"_method": "sum n*J per category from e1_by_category: e1-arm for enochiano+liber_loagaeth, base elsewhere; 149 items", "bench_J": 0.557, "base_bench_J": 0.550, "e1_bench_J": 0.493},
+ "activation_test": {
+  "_design": "121 bleed-eligible bench items, P1, greedy; standard eval system prompt vs neutral (drops 'hermetismo, magia enoquiana e'); E0 judge",
+  "cells": {"base__std": {"J": 0.5744, "bleed_v2": 0.0165, "halluc": 0.4545}, "base__neutral": {"J": 0.6116, "bleed_v2": 0.0083, "halluc": 0.405},
+            "e1-arm__std": {"J": 0.5124, "bleed_v2": 0.1488, "halluc": 0.4793}, "e1-arm__neutral": {"J": 0.5124, "bleed_v2": 0.0909, "halluc": 0.5207}},
+  "paired": {
+   "J_arm_neutral_minus_arm_std": [0.0, -0.041, 0.041], "J_base_neutral_minus_base_std": [0.0372, -0.004, 0.083],
+   "J_arm_minus_base_std": [-0.062, -0.120, -0.004], "J_arm_minus_base_neutral": [-0.0992, -0.161, -0.037], "J_interaction": [-0.0372, -0.099, 0.021],
+   "bleed_arm_neutral_minus_arm_std": [-0.0579, -0.116, 0.0], "bleed_arm_minus_base_std": [0.1322, 0.074, 0.198],
+   "bleed_arm_minus_base_neutral": [0.0826, 0.041, 0.132], "bleed_interaction": [-0.0496, -0.107, 0.008],
+   "halluc_arm_minus_base_neutral": [0.1157, 0.033, 0.198], "halluc_interaction": [0.0909, 0.008, 0.182]}
+ }
+}

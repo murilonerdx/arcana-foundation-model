@@ -1,0 +1,280 @@
+# ARCANA — Auditoria do E2 e análise das falhas do E1 (diretiva E2+, 2026-12-28)
+
+Escopo: auditoria só de leitura. Nenhum treino foi lançado depois da diretiva. Toda cifra abaixo vem de um
+arquivo nomeado; o que é hipótese está marcado **[HIPÓTESE]**, o que está medido está marcado **[MEDIDO]**.
+
+Artefatos (HF privado `arcana-foundation/arcana-eval-artifacts`):
+- `11_EVALUATION/E1/session_b/` — respostas e notas do E1 (gerador vLLM, juiz Mistral-Small-3.2-24B fp8).
+- `11_EVALUATION/E1_post/` — checagens pós-E1 (controle de tamanho, classificação cega).
+- `11_EVALUATION/E2/data/dom/` — dados do E2 (`domain.jsonl`, `domain_meta.json`, `mix_manifest.json`).
+- `11_EVALUATION/E2/audit/` — esta auditoria (`audit_data.json`, `e1_by_category.json`, `activation_report.json`,
+  `fact_audit_summary.json`). Código: `src/arcana/e2_audit.py`, `scripts/e2_audit.sh` (commit 7d0b0bc).
+- Dataset do E2 preservado intacto: `arcana-foundation/probe_eno_rp30src` @ `fe1b84a`.
+
+## 0. Conferência dos números da diretiva
+
+| Afirmação da diretiva | Valor no artefato | Status |
+|---|---|---|
+| Base 0,371 enoquiano / 0,550 geral | probe test 0,371 / bench 0,550 (`results/e1/e1_session_b_report_summary.json`) | confere |
+| Rodada 10: 0,311 / 0,329 | checkpoint-41: 0,311 / 0,329 | confere |
+| Controle sem replay: 0,322 / 0,369 | ctrl-ep1: 0,322 / 0,369 | confere |
+| E1: 0,494 / 0,493 | e1-arm: 0,494 / 0,493 | confere |
+| +12,3 pontos sobre o base no enoquiano | C5 test arm−base +0,1228 [0,091; 0,154] | confere |
+| ~5 pontos após controlar tamanho | trunc−ctrl test +0,0479 [0,0195; 0,0763] — **contra o controle, não contra o base** | confere com ressalva |
+| Alucinação enoquiana −22 pontos vs controle | test arm−ctrl −0,2216 [−0,281; −0,162] | confere |
+| Geral −5,7 pontos vs base | bench arm−base −0,057 [−0,117; +0,003] — **IC toca zero** | confere com ressalva |
+| Vazamento 1% → 13% | bleed_v2 base 0,0083, arm 0,1322 (itens elegíveis, n=121) | confere |
+
+Ressalva adicional **[MEDIDO]**: o "enoquiano" de 0,494 é o **probe test**, construído das mesmas fontes do treino.
+Nas 24 perguntas enoquianas do **bench independente**, o E1 fica igual ao base: 0,354 vs 0,333, IC [−0,15; +0,19]
+(`e1_by_category.json`). O ganho enoquiano medido é, portanto, sobre fatos do próprio corpus de treino; a
+transferência para perguntas enoquianas formuladas de forma independente não foi demonstrada.
+
+## 1. O que o E1 aprendeu
+
+- **[MEDIDO]** Fatos enoquianos do próprio corpus: probe test 0,494 vs base 0,371 (+0,123 [0,091; 0,154]). Com o
+  tamanho da resposta igualado ao controle, sobram +0,048 [0,020; 0,076] vs controle.
+- **[MEDIDO]** Menos alucinação nas perguntas do probe: −0,22 vs controle, −0,16 vs base.
+- **[MEDIDO]** Formato longo e completo (mediana ~150 palavras) — vem do replay geral, não do domínio.
+- **[MEDIDO]** Transferência para perguntas enoquianas independentes **não detectada**: bench `enochiano` 0,354 vs
+  base 0,333 (n=24, IC [−0,15; +0,19], poder estatístico baixo). `liber_loagaeth` +0,25, mas n=2.
+- Leitura **[HIPÓTESE]**: o CPT da rodada 10 fixou formulações do corpus (o probe é gerado das mesmas fontes)
+  mais do que conhecimento reutilizável. Teste: probe com paráfrases novas dos mesmos fatos (item do §9, P0).
+
+## 2. O que o E1 não reteve
+
+Por categoria do bench, E1 − base (P1, `e1_by_category.json`; n pequeno, ICs descritivos, sem correção para
+14 comparações):
+
+| Categoria | n | base | E1 | E1−base [IC95] | vazamento E1 |
+|---|---:|---:|---:|---|---:|
+| cabala | 10 | 0,550 | 0,300 | −0,25 [−0,55; 0,00] | 0,10 |
+| metodo | 5 | 0,800 | 0,500 | −0,30 [−0,70; 0,00] | 0 |
+| astrologia/magia natural | 5 | 0,800 | 0,600 | −0,20 [−0,60; 0,20] | 0 |
+| grimorios | 15 | 0,367 | 0,233 | −0,13 [−0,30; 0,03] | **0,33** |
+| taro | 5 | 0,700 | 0,600 | −0,10 [−0,60; 0,30] | 0,20 |
+| hekate | 6 | 0,667 | 0,583 | −0,08 [−0,33; 0,17] | 0,17 |
+| teurgia | 7 | 0,429 | 0,357 | −0,07 [−0,21; 0,00] | 0,14 |
+| hermetismo | 13 | 0,423 | 0,385 | −0,04 [−0,31; 0,23] | **0,31** |
+| geral (não esotérico) | 26 | 0,942 | 0,904 | −0,04 [−0,10; 0,00] | 0 |
+| golden_dawn | 11 | 0,273 | 0,273 | 0,00 [−0,18; 0,18] | 0,09 |
+| alquimia | 13 | 0,692 | 0,769 | +0,08 [−0,08; 0,27] | 0,08 |
+
+- **[MEDIDO]** A perda é concentrada (cabala, método, astrologia, grimórios), não uniforme. Nenhuma categoria
+  isolada tem IC abaixo de zero; o agregado tem (−0,062 [−0,120; −0,004] nos 121 itens elegíveis, rodada nova).
+- **[MEDIDO]** O controle sem replay perde muito mais (cabala 0,05, hermetismo 0,08): o replay geral recuperou boa
+  parte, mas não tudo.
+- **[MEDIDO, teste de ativação]** A perda **não some** com o prompt neutro (sem "magia enoquiana"): E1−base fica
+  em −0,099 [−0,161; −0,037]. A diferença entre condições (interação −0,037 [−0,099; +0,021]) não é significativa,
+  então não dá para dizer que "piora"; dá para dizer que a perda está nos pesos, não no prompt. Ressalva: este teste
+  usou limite de 2.048 tokens (a régua usa 1.024 + retry 2.048) e 15 ICs sem correção de multiplicidade.
+- **[MEDIDO]** C6 (classificação cega dos itens em que o E1 perde do base): 27/30 "fato errado", 3/30 "omissão".
+  Conhecimento ou recuperação degradados, não estilo ou corte.
+
+## 3. Por que a contaminação acontece
+
+Hipóteses da diretiva contra a evidência disponível:
+
+| Hipótese | Evidência | Veredito |
+|---|---|---|
+| Desequilíbrio de domínio | 66% das palavras do treino E1/E2 são o corpus da rodada 10 (100% enoquiano por construção); 25–62% das palavras de cada tipo de registro contêm termos do léxico enoquiano; replay geral 0% | **sustentada** |
+| Ativação pelo prompt de avaliação | prompt de sistema cita "magia enoquiana"; com prompt neutro o vazamento do E1 vai de 14,9% para 9,1% (−5,8 [−11,6; 0,0]); interação com o base −5,0 [−10,7; +0,8] | **não demonstrada** (IC toca zero); o vazamento sobre o base persiste com prompt neutro: +8,3 [4,1; 13,2] |
+| Associações conceituais erradas | vazamento concentrado em grimórios (33%) e hermetismo (31%), tradições vizinhas da magia salomônica/Golden Dawn; C1: 16/16 hits do E1 rotulados INSERÇÃO | **sustentada, com ressalva**: o classificador C1 nunca deu LEGÍTIMO (viés possível); precisa de conferência humana |
+| Faltam exemplos negativos / de fronteira | a rodada 10 tem 1.147 registros "contrast", mas são contrastes dentro do enoquiano; nenhum registro ensina "esta pergunta não é enoquiana" | **sustentada** (por inspeção dos tipos; sem experimento) |
+| Especialização excessiva do LoRA (r128, lr 2e-4) | não testado: nenhuma ablação de rank/lr | **não testada** |
+| Perda de padrões gerais de resposta | o replay geral recuperou o formato; com prompt neutro o E1 alucina mais que o base (+0,116 [0,033; 0,198]) e a interação de alucinação é positiva (+0,091 [0,008; 0,182]): sem a pista "enoquiano", o E1 inventa mais | **sustentada para alucinação** |
+| Viés dos dados sintéticos / do professor | o corpus da rodada 10 foi gerado com professor; sem auditoria de fidelidade por registro nesta rodada | **não testada** |
+
+Conclusão **[MEDIDO + HIPÓTESE]**: a queda geral e o vazamento persistem com prompt neutro, logo estão nos pesos.
+Um efeito do prompt sobre o vazamento é plausível (o vazamento do E1 cai 5,8 pontos), mas não foi demonstrado. A
+causa mais apoiada é associação aprendida por desequilíbrio de domínio sem exemplos de fronteira. Os dois pedem soluções diferentes: equilíbrio/isolamento de
+parâmetros para a retenção; dados de fronteira e roteamento para a ativação.
+
+## 4. O E2 ataca o problema de fundo?
+
+**Não, do jeito que foi construído [MEDIDO].**
+1. **Domínio errado.** A parcela esotérica fica **entre 1,5% (juiz) e 45% (regex)**; os dois rótulos discordam e
+   nenhum foi validado (o juiz põe 234 em "outro"; o regex casa demais com `magic`, `spell`, `evoca`). Precisa de
+   conferência humana de ~50 registros. Fato firme pelo regex: 0 registros de cabala, 1 de astrologia, 6 de tarô,
+   6 de alquimia, e 158/394 só religião/filosofia/mitologia. O filtro `TERMS` da seleção é amplo demais; as
+   categorias que o E1 perde quase não aparecem.
+2. **Língua errada.** 389/394 em inglês; o bench e o probe são em português.
+3. **Tamanho desproporcional.** Mediana de 475 palavras só na resposta, contra 52 por registro inteiro (pergunta +
+   resposta) do corpus — a diferença real é maior que 9×. Em palavras, o replay passa de 30% para 34% da mistura.
+4. **Viés de seleção por tamanho.** 1.444 de 3.767 candidatos (38%) bateram no limite de 1.024 tokens e foram
+   descartados *antes* do filtro de domínio; não se sabe quantos eram esotéricos (contagem possível a partir das
+   gerações salvas, só CPU).
+
+Autodestilação serve para ancorar o comportamento do base, não para somar fatos; isso não é defeito em si. O
+problema é o descompasso com a falha medida (língua, domínio e tamanho): treinar o E2 assim testaria quase a mesma
+coisa que o E1 (replay geral em inglês). Recomendação: **não treinar o E2 como está**, preservar o dataset (`fe1b84a`) e registrar como
+negativo de construção.
+
+## 5. Os dados sintéticos do E2 são confiáveis?
+
+- **Proveniência [MEDIDO por construção]:** 100% das respostas são saídas gulosas do próprio Qwen3-8B base (mesma
+  revisão do treino), sem prompt de sistema, para perguntas do oasst2 (Apache-2.0). É autodestilação: o alvo é o
+  que o base já responde. Não ensina fato novo; no máximo ancora o comportamento original (efeito tipo LwF offline).
+  Não há ancoragem em livro nenhum.
+- **Duplicatas [MEDIDO]:** 0 respostas idênticas, 0 perguntas idênticas, 0 pares com Jaccard de 5-gramas ≥ 0,5.
+- **Modelos/templates [MEDIDO]:** 70% com cabeçalhos markdown, 74% com listas, 20% com oferta de ajuda no fim
+  ("let me know…"), 1% com string de identidade. Aberturas repetidas ("Certainly, here's a…", "Sure, here's a…")
+  em ~6%. É o estilo do base, que o treino reforçaria.
+- **Erros factuais [MEDIDO pelo juiz, não é verdade de referência]:** 374/394 sem erro, 20 com erro menor, 0 com
+  erro grave; alucinação de fonte 2,5%; genérica 2,5%. Dificuldade: 138 básicas, 221 intermediárias, 35 avançadas.
+  O juiz julga sem referência; para filosofia/religião geral isso é razoável, mas não substitui conferência.
+- **Descontaminação [MEDIDO]:** 0 hits de 8-grama, LCS e embedding contra bench e probe (`domain_meta.json`).
+
+Conclusão: os dados são limpos e pouco errados, mas não servem ao objetivo. Confiáveis como âncora de
+comportamento geral; inúteis como conhecimento esotérico não-enoquiano.
+
+## 6. Estratégias de aprendizado contínuo relevantes
+
+Avaliação de compatibilidade com Qwen3-8B + LoRA no Colab (uma A100-80GB). Nada abaixo foi testado ainda: é
+análise de método, não resultado.
+
+| Método | Como funciona | Problema que resolve | LoRA/Qwen3-8B | Custo | Limite principal |
+|---|---|---|---|---|---|
+| Experience replay (o E1) | mistura dados antigos/gerais no treino | esquecimento | trivial | tokens extras | só protege o que o replay cobre (ver §4) |
+| Balanced replay | replay amostrado por domínio, com peso | esquecimento desigual por tradição | trivial (sampler) | igual | precisa de dados por domínio |
+| Reservoir sampling | buffer de tamanho fixo, amostra uniforme do fluxo | treino incremental com muitas rodadas | trivial | baixo | irrelevante com 1 rodada por vez |
+| Hard-example replay | repete itens onde o modelo erra/perde | regressões concentradas | fácil | gen + juiz para achar os itens | risco de sobreajuste ao bench se tirado dele |
+| GEM / A-GEM | projeta o gradiente para não aumentar a perda da memória | esquecimento com garantia local | possível, exige trainer próprio | +1 backward por passo (~1,5–2× tempo) | implementação sob unsloth não trivial |
+| EWC | penaliza mexer em pesos importantes (Fisher) | esquecimento | aplicável aos pesos LoRA | Fisher sobre dados gerais, 1 passada | com LoRA partindo de zero, protege pouco |
+| LwF (destilação do modelo antigo) | perda KL contra as saídas do base em dados gerais | deriva de comportamento | possível: base = adapter desligado, mesma GPU | +1 forward por passo | o E2 é uma versão offline disso (§5) |
+| Adapter-based CL / parameter isolation | um adapter por domínio; o base nunca muda | esquecimento zero por construção fora do adapter | nativo (vLLM multi-LoRA) | um treino por domínio | exige roteamento (§7) |
+| Multi-adapter / composição | combina adapters (soma ponderada, MoLE) | perguntas cruzadas | vLLM serve 1 LoRA por request; composição exige merge | merge offline barato | composição degrada sem calibração |
+| Progressive networks | colunas novas com conexões laterais | esquecimento | não prático em LLM 8B | alto | fora de escopo |
+| KL ao base no fine-tune | regularização de saída | deriva de estilo | possível | +1 forward | trade-off com aprendizado |
+
+Seleção pelas falhas observadas: (a) a perda geral é **concentrada em tradições específicas** (§2) → balanced
+replay por domínio é o candidato direto; (b) a contaminação aparece **quando o prompt sugere enoquiano** ou em
+perguntas próximas (§3) → separação de parâmetros (adapter + roteador) e dados de fronteira são os candidatos;
+(c) GEM/EWC ficam para depois: custo de implementação alto, e nenhuma evidência ainda de que replay balanceado não
+basta.
+
+## 7. Adaptadores modulares valem o teste?
+
+**Sim, e é o experimento mais barato da lista** (só avaliação, sem treino). Teto calculado dos artefatos
+**[MEDIDO, roteamento oráculo]**: com a resposta do E1 só nas categorias enoquianas do bench (enochiano,
+liber_loagaeth) e a do base nas outras 12, o bench fica em **0,557** (base 0,550; E1 0,493). A diferença de +0,007
+sobre o base é ruído (sem IC, apoiada em estratos de n=24 e n=2). Leitura honesta: **o bench volta ao nível do base,
+o ganho do probe (0,494) se mantém e o vazamento fora do enoquiano volta ao nível do base (~0,008).** Conta: soma de
+n×J por categoria de `e1_by_category.json`, 149 itens.
+
+Isso é um teto: supõe roteador perfeito. O que precisa ser medido:
+1. Acurácia do roteador (pergunta → {enoquiano, outra tradição, geral, cruzada}) em itens com rótulo conhecido:
+   bench (categoria) + probe dev. Candidatos: classificador leve por embeddings (e5-small, já usado na
+   descontaminação) com limiar de confiança; regra de palavras-chave como linha de base.
+2. Perguntas cruzadas (enoquiano × Golden Dawn × cabala): qual adapter vence, ou se o base é melhor.
+3. Fallback: abaixo do limiar, base sem adapter. O roteador nunca força domínio.
+4. Comparação contra um LoRA multitarefa único (o E1 é esse ponto de comparação hoje).
+
+Servir: o vLLM aceita um LoRA por request (`LoRARequest`), então o produto (Aira) pode rotear sem mesclar pesos. O
+modelo continua fechado (closed-book): o roteador escolhe o conhecimento, não busca documentos.
+
+## 8. RAG deve substituir parte do treino de conhecimento?
+
+Pelas regras do projeto (CLAUDE.md), citações e cálculos exatos ficam no produto (Aira, repositório `magia-ai`), e o
+modelo deve saber e explicar de memória. Proposta de divisão:
+
+| Tipo de conhecimento | Onde | Por quê |
+|---|---|---|
+| Conceitos, relações, estrutura dos sistemas (ex.: 30 Aethyrs, 4 Torres de Vigia, árvore sefirótica) | pesos (CPT) | é o que "saber de memória" significa; o probe mede isso |
+| Didática, comparação, quando uma tradição é relevante | pesos (SFT/fronteira, §9) | é comportamento, não fato isolado |
+| Citações literais, páginas, tabelas longas, listas de nomes | RAG no produto | memorizar isso gera alucinação de citação e risco de regurgitação de obra protegida |
+| Atribuição histórica (fonte primária vs interpretação posterior) | pesos para a distinção; RAG para a fonte exata | o modelo precisa saber *que* há disputa; o produto mostra *onde* |
+| Interpretações disputadas | pesos como "X sustenta A; Y sustenta B" (nunca como fato único); RAG para o texto | evita treinar contradições como verdade |
+
+Grafo de conhecimento: útil para gerar dados de fronteira e checar consistência (entidade → tradição), não como
+substituto do treino. Fica como ferramenta de geração de dados, não como experimento próprio agora.
+
+## 9. Roteiro priorizado
+
+Ordem por ganho de informação ÷ custo. Uma variável por experimento. Cada gate é escrito antes de rodar.
+
+**P0 — régua (antes de qualquer treino novo; quase só CPU).**
+1. Conferência humana de 30 hits de vazamento (classificação C1) e 30 itens C6. O classificador LLM nunca deu
+   LEGÍTIMO; sem isso, "contaminação" continua medida só por léxico + LLM.
+2. Eval de fronteira, em português e congelado antes dos experimentos: por tradição (cabala, hermetismo,
+   alquimia, grimórios/Goetia, teurgia, astrologia, tarô, Golden Dawn, Hekate), perguntas com palavra-chave
+   enganosa, comparações legítimas (onde citar enoquiano é *correto*) e perguntas fora de domínio. Rótulo esperado
+   por item: domínio, conceitos relevantes, critério de validação. Gerado pelo professor a partir de trechos dos
+   livros, sem ver o bench, com descontaminação. Dev e test separados.
+3. Probe de transferência: paráfrases novas dos fatos do probe test, para separar memorização de formulação de
+   conhecimento reutilizável.
+4. O prompt de sistema neutro vira condição reportada em toda avaliação, sem trocar a régua já registrada.
+
+**E5/E6 — adaptador enoquiano isolado + roteador (sem treino).** Primeiro experimento.
+- Variável: roteamento (pergunta → adaptador E1 ou base), com o adaptador E1 existente.
+- Roteador: embeddings e5-small + limiar, treinado em probe dev (enoquiano) e prompts não-enoquianos (oasst +
+  eval de fronteira dev). Nunca vê o bench test.
+- Gate (pré-registrado): bench roteado − base, IC inferior > −0,05; probe test roteado − E1, IC inferior > −0,05;
+  vazamento roteado − base, IC superior < +0,05; acurácia do roteador reportada por categoria.
+- Teto já medido: 0,557 / 0,494 / ~1% (roteamento oráculo).
+
+**E2b — replay de domínio corrigido (substitui o E2 e cobre o E4 da diretiva).**
+- Variável vs o braço rp30 do E1: fonte do replay (geral oasst → respostas do base a perguntas por tradição, em
+  português), com a mesma parcela de 0,30 e o mesmo total de tokens. **O auditor aponta que isso muda língua e
+  mistura de domínio ao mesmo tempo (regra 9).** Proposta: segurar o tamanho igual à distribuição do replay do E1
+  (o tamanho deixa de ser variável), declarar "replay direcionado (domínio + língua)" como intervenção composta e,
+  só se passar no gate, fazer a ablação de língua. O diretor decide entre isso e duas rodadas separadas.
+- Dados: ~10 tradições × ~50–60 perguntas em pt-BR, geradas pelo professor a partir de uma lista de tópicos (sem
+  ver o bench). Respostas do base, gulosas, com a distribuição de tamanho casada com a do replay geral do E1. Filtro de autoconsistência (2 amostras concordam segundo o juiz) e de erro grave pelo juiz.
+  Descontaminação completa. Pesos por domínio configuráveis; balanceamento por lote vs global como ablação
+  posterior.
+- Gate: o G1–G4 do E2 (decisão 17:16:27Z), sem mudança.
+
+**E3 — SFT de fronteira (depois de E5/E6 e E2b).** LoRA novo sobre os pesos CPT mesclados (regra 5).
+Exemplos A–H da diretiva, ancorados em trechos dos livros (regra 6: nomes/datas presentes na fonte, NLI por frase,
+limites de cópia). Ensina relevância contextual, não supressão de vocabulário: as comparações legítimas ficam no
+conjunto.
+
+**Adiados com motivo.**
+- E7 (RAG + adaptador): é arquitetura do produto (magia-ai); avalia-se lá.
+- E8 (preferência): a regra 10 exige pass@8 − pass@1 ≥ 15 pontos e recompensa verificável; ainda não medido.
+- E9 (GEM/EWC): só se o E2b não recuperar a retenção.
+- Ablação de rank/lr do LoRA: depois do E2b, porque a hipótese "especialização excessiva" não foi testada.
+
+## 10. Consumo estimado de GPU
+
+Base: medições nesta A100-80GB (E1 sessão B: calibração 7 min, treino 8 min por braço, geração + juiz de 4 modelos
+~45 min; dados do E2 ~52 min; esta auditoria 7 min). Taxa lida no Colab: 13,1 unidades/h.
+
+| Item | A100-h | Unidades |
+|---|---:|---:|
+| P0.2–3 eval de fronteira + paráfrases (professor) | 0,5–0,8 | 7–11 |
+| E5/E6 roteador + avaliação de 2 sistemas | 0,5–0,7 | 7–9 |
+| E2b dados (professor + base + filtros) | 0,8–1,0 | 10–13 |
+| E2b sessão (calibração, 2 treinos, 3 modelos, juiz) | 1,3–1,7 | 17–22 |
+| E3 dados ancorados + treino SFT + avaliação | 2,5–3,5 | 33–46 |
+| **Total do roteiro** | **5,6–7,7** | **74–101** |
+
+Saldo estimado ~495 unidades (falta conferir na tela do Colab). Abaixo do teto de 14 A100-h por rodada.
+
+## 11. Resultados mensuráveis esperados
+
+Tudo abaixo é **[HIPÓTESE]** até ser medido; os números são limites ou alvos, não previsões.
+- E5/E6: bench ≥ base (teto 0,557), probe ≈ 0,49, vazamento ≈ base. O risco está na acurácia do roteador nas
+  perguntas cruzadas (Golden Dawn × enoquiano).
+- E2b: bench E2b − base com IC inferior > −0,05 (hoje −0,057 [−0,117; +0,003]); vazamento menor que o do E1; probe
+  sem perda vs rp30. Se falhar, a retenção não se resolve com replay e o caminho é isolamento de parâmetros.
+- E3: vazamento contextual (conferido por humano) abaixo de 5%, com comparações legítimas preservadas no eval de
+  fronteira.
+
+## 12. Incertezas restantes
+
+- **Juiz:** a calibração passou (0,99), mas a flag de alucinação é liberal (base 0,45 nos itens elegíveis) e o juiz
+  julga sozinho. Sem conferência humana ainda.
+- **Classificador C1:** 100% INSERÇÃO em 23 hits, sem nenhum LEGÍTIMO. Viés provável.
+- **n pequeno por categoria** (5–26), 14 categorias, sem correção para múltiplas comparações: o perfil por
+  categoria é descritivo.
+- **Semente única** em todos os treinos.
+- **O probe vem das mesmas fontes do treino;** a transferência real não foi medida (P0.3).
+- **O prompt de sistema da avaliação cita "magia enoquiana"** e é um fator de confusão para o vazamento em todas as
+  rodadas anteriores. Fica como condição reportada, sem mudar a régua registrada.
+- **Interpretações disputadas e fontes primárias:** ainda não há eval que meça isso (P0.2 cobre parte).
+- **Roteamento oráculo:** é teto, não resultado; o +0,007 sobre o base é ruído.
+- **Rótulo de domínio do E2:** juiz e regex discordam (1,5% vs 45%); conferência humana pendente.
+- **Validação:** números conferidos pelo `arcana-eval-auditor` (2026-12-28); as leituras corrigidas acima seguem os
+  apontamentos dele.
