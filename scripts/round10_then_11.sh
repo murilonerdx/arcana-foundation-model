@@ -68,6 +68,12 @@ if [ "${CHUNKS:-0}" -le "$CH" ]; then
   persist; say "CHAIN_DONE"; exit 0
 fi
 
+GPU_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+if [ "${GPU_MB:-0}" -lt 70000 ]; then
+  say "GPU_TOO_SMALL ${GPU_MB} MiB: round 11 (teacher 24B + r128 training sized on an 80 GB A100) needs 80 GB - not launched"
+  persist; say "CHAIN_DONE"; exit 0
+fi
+
 export TARGET_TOKENS=$(( CHUNKS * TOKENS_PER_CHUNK ))
 export MAX_CHUNKS=$(( CHUNKS * 11 / 10 ))
 say "ROUND11_LAUNCH TARGET_TOKENS=$TARGET_TOKENS MAX_CHUNKS=$MAX_CHUNKS"
