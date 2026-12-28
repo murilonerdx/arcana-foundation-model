@@ -232,7 +232,7 @@ def cmd_gen(a) -> int:
     prompts = read_jsonl(a.prompts)
     src_grams = ngram_hashes(r.get("text", "") for f in a.copy_sources for r in read_jsonl(f))
     llm = LLM(model=a.base, revision=a.base_revision, max_model_len=4096, enable_prefix_caching=True,
-              gpu_memory_utilization=0.90)
+              gpu_memory_utilization=0.90, max_num_seqs=256)
     tok = llm.get_tokenizer()
     sp = SamplingParams(temperature=0.0, max_tokens=a.max_tokens)
     recs, stats, total = [], {"capped": 0, "esoteric_answer": 0, "copy": 0, "empty": 0, "kept": 0}, 0

@@ -39,7 +39,10 @@ push "$OUT" 11_EVALUATION/E1/session_a
 python3 -c "import vllm" 2>/dev/null || { say "installing vllm"; pip install -q vllm > /content/pip_e1a.log 2>&1 || fail "pip vllm"; }
 python3 -c "import sentence_transformers" 2>/dev/null || pip install -q sentence-transformers >> /content/pip_e1a.log 2>&1
 
-# 2. judge calibration v2 (the judge stage with no answer files only writes judge_calibration.json)
+python3 -c "import vllm; print('VLLM_VERSION', vllm.__version__)"
+# 2. judge calibration v2 (the judge stage with no answer files only writes judge_calibration.json).
+# E1A_CALIB=0 on an L4 (the 24B judge does not fit): calibration then runs at the start of Session B, before training.
+if [ "${E1A_CALIB:-1}" = 1 ]; then
 T0=$(date +%s)
 python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge calibration"
 say "E1A_CALIB_SECONDS $(( $(date +%s) - T0 ))"; push "$OUT" 11_EVALUATION/E1/session_a
@@ -50,6 +53,7 @@ print("E1A_CALIBRATION", json.dumps(r))
 sys.exit(0 if r.get("passed") else 3)
 PY
 if [ $? -ne 0 ]; then say "E1A_CALIB_FAILED (judge calibration v2 did not pass: no replay data made)"; finish; exit 0; fi
+else say "E1A_CALIB_SKIPPED (moved to Session B start)"; fi
 
 # 3. prompts
 python3 -m arcana.selfreplay prompts --evals "$DATA/arcana_bench_v2.jsonl" "$DATA/probe_dev.jsonl" \
