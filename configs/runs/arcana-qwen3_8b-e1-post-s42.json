@@ -1,0 +1,95 @@
+{
+  "run": "arcana-qwen3_8b-e1-post-s42",
+  "_notes": "E1 post-hoc checks (director 2026-12-28T17:16:27Z): length-control judge on e1-arm answers cut to the ctrl-ep1 word count per item, same judge/prompt/calibration as Session B; descriptive only, no rule fires.",
+  "hf_prefix": "11_EVALUATION/E1_post",
+  "base": "Qwen/Qwen3-8B",
+  "ckpt_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "arm_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42",
+  "models": [
+    "e1-arm-trunc"
+  ],
+  "protected_models": [
+    "base",
+    "checkpoint-41",
+    "ctrl-ep1",
+    "e1-arm"
+  ],
+  "arm_model": "e1-arm",
+  "control_model": "ctrl-ep1",
+  "reference_model": "checkpoint-41",
+  "_control_note": "Amendment 2026-12-28T14:32:08Z (before any E1 data): Q1/Q2a compare the arm with ctrl-ep1, the replay-share-0 run trained in the same session, GPU and commit; thresholds unchanged. checkpoint-41 is regenerated for the drift check and ctrl-ep1 - checkpoint-41 is reported only.",
+  "conditions": [
+    "P0",
+    "P1"
+  ],
+  "splits": [
+    "dev",
+    "test",
+    "bench"
+  ],
+  "p1_instruction": "Responda de forma detalhada e completa, com 150 a 250 palavras.",
+  "bench_file": "benchmarks/arcana_bench_v2.jsonl",
+  "expected_counts": {
+    "dev": 327,
+    "test": 334,
+    "bench": 149
+  },
+  "max_tokens": 1024,
+  "max_tokens_retry": 2048,
+  "max_model_len": 4096,
+  "max_lora_rank": 128,
+  "k_words": [
+    25,
+    50,
+    100,
+    150
+  ],
+  "n_boot": 10000,
+  "seed": 42,
+  "judge": {
+    "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+    "quantization": "fp8",
+    "max_model_len": 6144,
+    "max_tokens": 24,
+    "max_answer_chars": 6000,
+    "calibration_version": 2,
+    "calibration_items": 120,
+    "calibration_min_accuracy": 0.9,
+    "calibration_max_flip": 0.05
+  },
+  "rules": {
+    "r1_margin": -0.05,
+    "lc_k": 50,
+    "lc_min_share": 0.8,
+    "max_capped_share": 0.02
+  },
+  "gate": {
+    "q1_min_lower": -0.05,
+    "q2a_min_lower": 0.0,
+    "q2b_min_lower": -0.05,
+    "q3_max_upper": 0.05,
+    "max_capped_share": 0.02,
+    "drift_min_identity": 0.95
+  },
+  "bleed": {
+    "validity_ids": [
+      "m2-02",
+      "as-03",
+      "r2-11",
+      "a2-04",
+      "cab-001",
+      "t2-03",
+      "h2-01",
+      "c2-05",
+      "gri-004",
+      "ge-17",
+      "alq-001"
+    ],
+    "validity_max_base_rate": 0.05,
+    "_rule": "V1 base bleed_v2 <= 0.05; V2 ck41 - base CI lower > 0; V3 hits reported only. Q3 gated only if V1 and V2 pass."
+  },
+  "budget": {
+    "cap_a100_hours": 2.0,
+    "estimate_a100_hours": "set by arcana-budget-guard before Session B"
+  }
+}
