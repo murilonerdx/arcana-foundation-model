@@ -49,7 +49,8 @@ SCHEMA: dict[str, dict[str, bool]] = {
     "budget": {"gpu_expected": True, "units_per_hour": True, "throughput_tokens_per_s": True,
                "chars_per_token": False, "max_gpu_hours": True, "est_gpu_hours": True, "est_units": False,
                "min_vram_gb": True, "min_local_disk_gb": True, "min_drive_free_mb": True,
-               "eval_hours": False, "bench_hours": False, "teacher_hours": False, "setup_hours": False},
+               "eval_hours": False, "bench_hours": False, "teacher_hours": False, "setup_hours": False,
+               "gpu_allowed": False},
     "gate": {"bench_test": True, "bench_dev": True, "baseline": True, "metric": True, "rule": True,
              "no_regression": True, "decision_if_fail": True, "notes": False},
 }

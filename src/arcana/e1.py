@@ -243,6 +243,7 @@ def cmd_score(a) -> int:
     jd = out / "judged"
     nb, seed, g = cfg["n_boot"], cfg["seed"], cfg["gate"]
     arm, ctl = cfg["arm_model"], cfg["control_model"]
+    ref = cfg.get("reference_model", ctl)  # E1 amendment 14:32:08Z: ctl = ctrl-ep1 (same session), ref = checkpoint-41
     load = lambda m, c, s: read_jsonl(jd / f"{m}__{c}__{s}.jsonl")
     rep: dict = {"eligibility_lexicon_sha": BLEED_LEXICON_SHA, "flag_lexicon_sha": BLEED_V2_SHA, "cells": {},
                  "drift": {}}
@@ -258,7 +259,7 @@ def cmd_score(a) -> int:
         if cap > g["max_capped_share"]:
             capped_bad.append(f.stem)
     stored = Path(a.e0, "answers")
-    for f in sorted(Path(out, "answers").glob(f"{ctl}__*.jsonl")):
+    for f in sorted(Path(out, "answers").glob(f"{ref}__*.jsonl")):
         if (stored / f.name).exists():
             rep["drift"][f.stem] = identity_rate(read_jsonl(f), read_jsonl(stored / f.name))
     rep["drift_ok"] = all((d["identity"] or 0) >= g["drift_min_identity"] for d in rep["drift"].values())
@@ -268,16 +269,20 @@ def cmd_score(a) -> int:
     q1 = paired(judge_map(load(ctl, "P1", "test")), judge_map(load(arm, "P1", "test")), nb, seed)
     q2a = paired(judge_map(load(ctl, "P1", "bench")), judge_map(load(arm, "P1", "bench")), nb, seed)
     q2b = paired(judge_map(load("base", "P1", "bench")), judge_map(load(arm, "P1", "bench")), nb, seed)
-    bl = {m: bleed_flags(load(m, "P1", "bench"), bench_idx) for m in ("base", ctl, arm)}
+    shown = list(dict.fromkeys(("base", ref, ctl, arm)))
+    bl = {m: bleed_flags(load(m, "P1", "bench"), bench_idx) for m in shown}
     q3 = paired(bl["base"], bl[arm], nb, seed)
     rep["bleed_rate"] = {m: round(statistics.fmean(v.values()), 4) if v else None for m, v in bl.items()}
-    full = {m: bleed_flags(load(m, "P1", "bench"), bench_idx, has_bleed_term) for m in ("base", ctl, arm)}
+    full = {m: bleed_flags(load(m, "P1", "bench"), bench_idx, has_bleed_term) for m in shown}
     rep["descriptive_full_lexicon_rate"] = {m: round(statistics.fmean(v.values()), 4) if v else None
                                             for m, v in full.items()}
     vf = out / "bleed_validity.json"
     bleed_valid = vf.exists() and json.loads(vf.read_text(encoding="utf-8")).get("passed", False)
     rep["Q"] = {"Q1_test_arm_minus_control": q1, "Q2a_bench_arm_minus_control": q2a,
                 "Q2b_bench_arm_minus_base": q2b, "Q3_bleed_arm_minus_base": q3}
+    if ref != ctl:  # reproducibility of round 10 (report only, no rule fires from it)
+        rep["repro_control_minus_reference"] = {
+            s_: paired(judge_map(load(ref, "P1", s_)), judge_map(load(ctl, "P1", s_)), nb, seed) for s_ in ("test", "bench")}
     rep["ruler"] = {"calibration_v2_passed": cal_ok, "capped_cells_over_limit": capped_bad,
                     "drift_ok": drift_note(rep["drift_ok"])}
     rep["gate"] = gate(cfg, cal_ok and not capped_bad, q1, q2a, q2b, q3, bleed_valid)

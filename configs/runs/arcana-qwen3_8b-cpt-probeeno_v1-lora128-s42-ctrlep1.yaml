@@ -1,0 +1,103 @@
+# E1 same-session control (amendment 2026-12-28T14:32:08Z in results/decisions.jsonl, before any E1 data).
+# Identical to the E1 arm (arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml) except the data: replay share 0,
+# i.e. probe_eno_v1 train.jsonl byte-identical to the first 9,220 records of probe_eno_rp30. Trained in the same
+# Session B, on the same GPU and commit, so arm - ctrl-ep1 differs only by the replay.
+schema_version: 1
+run_id: arcana-qwen3_8b-cpt-probeeno_v1-lora128-s42-ctrlep1
+round: E1
+purpose: "Same-session control for E1: replay share 0, otherwise the E1 arm recipe (epoch 1 of a 5-epoch cosine)"
+parent_run: arcana-qwen3_8b-cpt-probeeno-lora128-s42   # round 10 recipe; reproduces its checkpoint-41 in Session B
+
+model:
+  base_repo: unsloth/Qwen3-8B   # the round-10 training base (adapter_config base_model_name_or_path)
+  init_adapter_repo: null       # fresh LoRA, as round 10
+  load_in_4bit: false
+  max_seq: 2048
+
+pins:
+  # unsloth/Qwen3-8B head, last modified 2025-05-13: the only revision that existed when round 10 trained unpinned
+  base_revision: 946bc9ac74a6c1f8cf012497c503a119b2fcf2eb
+  init_adapter_revision: null
+  dataset_revision: null    # no own HF repo: 07_DATASETS/probe_eno_v1 of the private artifacts dataset; Session B checks
+                            # train.jsonl sha256 == probe_eno_rp30 manifest source_train_sha256 before training
+
+adapter:
+  type: lora
+  r: 128
+  alpha: 256
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  train_embeddings: false
+
+data:
+  stage: cpt
+  name: probe_eno_v1
+  path: /content/hfa/07_DATASETS/probe_eno_v1   # pulled from the private artifacts dataset (no Drive)
+  hf_repo: null
+  packing: true
+  max_eval_records: 200
+  expected_train_tokens: 1299586       # round-10 data
+
+optim:
+  optimizer: adamw_8bit
+  lr: 2.0e-4
+  scheduler: cosine
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_batch: 8
+  grad_acc: 2
+  epochs: 5                 # schedule spans 5 epochs exactly as round 10 ...
+  stop_after_epochs: 1      # ... and training stops at the end of epoch 1, as the arm
+  max_steps: -1
+
+eval:
+  eval_steps: 100
+  early_stopping_patience: 0
+  select_by: probe          # round 10: keep every checkpoint, never load-best-by-eval_loss
+
+checkpoint:
+  save_strategy: epoch      # one checkpoint per epoch; the epoch-1 save is ctrl-ep1
+  save_steps: 100           # unused with save_strategy epoch; kept for the schema
+  save_total_limit: null
+  local_dir: /content/ckpt/${run_id}
+  hub_repo: arcana-foundation/ckpt-${run_id}
+  hub_keep_last: 0
+
+repro:
+  seed: 42
+  data_seed: 42
+
+outputs:
+  run_dir: /content/runs/${run_id}
+  model_dir: /content/models_local/${run_id}
+
+inputs: []
+
+budget:                     # filled by arcana.budget + arcana-budget-guard before Session B; no guesses
+  gpu_expected: A100-80GB
+  gpu_allowed: [A100-80GB, H100-80GB]   # amendment 2026-12-28T14:32:08Z; must equal the arm's GPU (same session)
+  units_per_hour: null
+  throughput_tokens_per_s: 7030   # round 10 measured: 200 steps x 32,768 tokens in 932 s (run/metrics.jsonl)
+  max_gpu_hours: 2.0
+  est_gpu_hours: 0.1        # ~41 steps x 4.66 s + load/save; the session total is in the arm config
+  est_units: null
+  min_vram_gb: 75
+  min_local_disk_gb: 100    # two Qwen3-8B copies + Mistral-24B fp8 + checkpoints
+  min_drive_free_mb: 0
+  eval_hours: 0.8           # budget-guard estimate: gen ~20 min + judge ~13 min + engine starts
+
+gate:
+  bench_test: benchmarks/arcana_bench_v2.jsonl
+  bench_dev: probe_dev.jsonl (clean, n=327)
+  baseline: "this run is the E1 control; the gate lives in arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml"
+  metric: blinded judge correctness J (Mistral-Small-3.2-24B fp8, E0 prompt), P1, paired bootstrap 10k seed 42
+  rule: "no promotion from this run; ctrl-ep1 - checkpoint-41 reported as a reproducibility check only"
+  no_regression:
+    held_out: "not measured"
+    tools: "not measured"
+    pt_br: "reported"
+    safety: "not measured"
+    general: "reported"
+  decision_if_fail: no decision
+  notes: "Control only."

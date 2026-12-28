@@ -75,10 +75,11 @@ inputs: []
 
 budget:                     # filled by arcana.budget + arcana-budget-guard before Session B; no guesses
   gpu_expected: A100-80GB   # round-10 precision is undetermined (precision_attribution.json): same GPU class
+  gpu_allowed: [A100-80GB, H100-80GB]   # gpu_amendment: results/decisions.jsonl 2026-12-28T14:32:08Z (A100 unavailable twice)
   units_per_hour: null
   throughput_tokens_per_s: 7030   # round 10 measured: 200 steps x 32,768 tokens in 932 s (run/metrics.jsonl)
   max_gpu_hours: 2.0
-  est_gpu_hours: 1.3        # budget-guard 2026-12-28: ~1.3 h typical, ~2.1 h worst (calib + train + 3-model eval)
+  est_gpu_hours: 1.5        # budget-guard 2026-12-28 re-estimate pending: calib + arm + ctrl-ep1 + 4-model eval
   est_units: null
   min_vram_gb: 75
   min_local_disk_gb: 100    # two Qwen3-8B copies + Mistral-24B fp8 + checkpoints
@@ -88,10 +89,10 @@ budget:                     # filled by arcana.budget + arcana-budget-guard befo
 gate:
   bench_test: benchmarks/arcana_bench_v2.jsonl
   bench_dev: probe_dev.jsonl (clean, n=327)
-  baseline: arcana-qwen3_8b-cpt-probeeno-lora128-s42 checkpoint-41 (regenerated in the same session) and base
+  baseline: ctrl-ep1 (arcana-qwen3_8b-cpt-probeeno_v1-lora128-s42-ctrlep1, same session/GPU/commit) and base; amendment 2026-12-28T14:32:08Z, thresholds unchanged; checkpoint-41 regenerated and reported only
   metric: blinded judge correctness J (Mistral-Small-3.2-24B fp8, E0 prompt), P1, paired bootstrap 10k seed 42
   rule: >-
-    replay effective at 0.30 iff Q1 probe test J arm-ck41 CI lower > -0.05 AND Q2a bench J arm-ck41 CI lower > 0
+    replay effective at 0.30 iff Q1 probe test J arm-ctrl CI lower > -0.05 AND Q2a bench J arm-ctrl CI lower > 0
     AND Q2b bench J arm-base CI lower > -0.05 AND Q3 bleed_v2 arm-base CI upper < +0.05 (Q3 gated only if bleed
     validity v2 passed); ruler valid = judge calibration v2 passed and <= 2% capped per cell
   no_regression:
