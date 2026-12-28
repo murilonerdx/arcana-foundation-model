@@ -299,6 +299,122 @@ def cmd_pairs(a) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- phase 2 (decision 2026-12-28T03:31Z)
+
+def paired_boot(diffs: list[float], n_boot: int = 10000, seed: int = 42) -> dict:
+    """Paired bootstrap of the mean difference: mean, 95% CI, P(diff <= 0)."""
+    if not diffs:
+        return {"n": 0}
+    rnd = random.Random(seed)
+    n = len(diffs)
+    ms = sorted(statistics.fmean(rnd.choices(diffs, k=n)) for _ in range(n_boot))
+    return {"n": n, "mean": round(statistics.fmean(diffs), 4), "ci95": [round(ms[int(0.025 * n_boot)], 4),
+            round(ms[int(0.975 * n_boot) - 1], 4)], "p_le_0": round(sum(m <= 0 for m in ms) / n_boot, 4)}
+
+
+def best_window(scorer: str, item: dict, answer: str, k: int, gf: list) -> float:
+    """Best score over all k-word windows (stride k//2): position-neutral, unlike a prefix cut."""
+    w = words(answer)
+    if len(w) <= k:
+        return rescore(scorer, item, answer, gf)["score"]
+    step = max(1, k // 2)
+    starts = sorted(set(range(0, len(w) - k + 1, step)) | {len(w) - k})  # always include the tail window
+    return max(rescore(scorer, item, " ".join(w[i:i + k]), gf)["score"] for i in starts)
+
+
+def kcut_audit(rows_a: list[dict], rows_b: list[dict], items: list[dict], scorer: str, gf: list,
+               ks=(25, 50, 100, 150), exclude: set | None = None, n_boot: int = 10000, seed: int = 42) -> dict:
+    """Symmetric length control: both answers cut to the same k words (prefix and best window), paired CI of
+    b - a. Also an unbiased 2x2 of the two regression explanations (no flag-order priority)."""
+    exclude = exclude or set()
+    ia, ib, it = ({r["id"]: r for r in rows_a}, {r["id"]: r for r in rows_b}, {i["id"]: i for i in items})
+    ids = sorted((set(ia) & set(ib) & set(it)) - exclude)
+    out = {"n_items": len(ids), "excluded": len(exclude & (set(ia) & set(ib) & set(it))), "k": {}}
+    full = [rescore(scorer, it[q], ib[q]["answer"], gf)["score"] - rescore(scorer, it[q], ia[q]["answer"], gf)["score"]
+            for q in ids]
+    out["full_length"] = paired_boot(full, n_boot, seed)
+    for k in ks:
+        pre, win = [], []
+        for q in ids:
+            a, b = ia[q]["answer"], ib[q]["answer"]
+            pa = rescore(scorer, it[q], " ".join(words(a)[:k]), gf)["score"]
+            pb = rescore(scorer, it[q], " ".join(words(b)[:k]), gf)["score"]
+            pre.append(pb - pa)
+            win.append(best_window(scorer, it[q], b, k, gf) - best_window(scorer, it[q], a, k, gf))
+        out["k"][str(k)] = {"prefix": paired_boot(pre, n_boot, seed), "best_window": paired_boot(win, n_boot, seed)}
+    grid = Counter()
+    for q in ids:
+        a, b, item = ia[q]["answer"], ib[q]["answer"], it[q]
+        sa, sb = rescore(scorer, item, a, gf)["score"], rescore(scorer, item, b, gf)["score"]
+        if sb >= sa - 0.05:
+            grid["no_regression"] += 1
+            continue
+        cut = " ".join(words(a)[:len(words(b))])
+        length = rescore(scorer, item, cut, gf)["score"] <= sb + 0.05
+        lost = len(set(groups_hit(item, cut)) - set(groups_hit(item, b))) > 0
+        grid[f"length_explains={length}|content_lost={lost}"] += 1
+    out["regression_grid"] = dict(grid)
+    return out
+
+
+def token_audit(rows: list[dict], count, cap: int = 400, margin: int = 2) -> dict:
+    toks = [count(r.get("answer", "")) for r in rows]
+    return {"n": len(toks), "tokens": qstats(toks), "at_or_over_cap_minus_margin": sum(t >= cap - margin for t in toks),
+            "share_capped": round(sum(t >= cap - margin for t in toks) / max(len(toks), 1), 3),
+            "share_capped_and_mid_sentence": round(sum(t >= cap - margin and ends_mid_sentence(r.get("answer", ""))
+                                                       for t, r in zip(toks, rows)) / max(len(toks), 1), 3)}
+
+
+def contaminated_ids(data_audit_json: dict, expect: dict) -> dict:
+    """Ids with >=50% 8-gram overlap per eval file, with the clean counts asserted (decision record)."""
+    res = {}
+    for name, info in data_audit_json["eval_overlap"].items():
+        ids = info["ids"]
+        if info["items_8gram_overlap_ge_50pct"] != len(ids):
+            raise ValueError(f"{name}: id list truncated ({len(ids)} of {info['items_8gram_overlap_ge_50pct']})")
+        clean = info["items"] - len(ids)
+        if name in expect and clean != expect[name]:
+            raise ValueError(f"{name}: clean count {clean} != expected {expect[name]}")
+        res[name] = {"ids": ids, "clean": clean}
+    return res
+
+
+def cmd_phase2(a) -> int:
+    from transformers import AutoTokenizer  # CPU tokenizer only
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    ev, ds = Path(a.eval_dir), Path(a.dataset)
+    tok = AutoTokenizer.from_pretrained(a.tokenizer)
+    count = lambda t: len(tok(t or "", add_special_tokens=False)["input_ids"])
+    da = json.loads(Path(a.data_audit).read_text(encoding="utf-8"))
+    contam = contaminated_ids(da, {"probe_dev.jsonl": 327, "probe_test.jsonl": 334, "arcana_bench_v2.jsonl": 149})
+    (out / "contaminated_ids.json").write_text(json.dumps(contam, indent=1), encoding="utf-8")
+    load = lambda n: json.loads((ev / f"{n}.json").read_text(encoding="utf-8"))["rows"]
+    toks = {n: token_audit(load(n), count, a.cap) for n in ("dev_base", "test_base", "bench_v2_base", "test_best",
+                                                            "bench_v2_best")}
+    (out / "token_audit.json").write_text(json.dumps(toks, indent=1), encoding="utf-8")
+    bench = read_jsonl(a.bench)
+    rep = {
+        "test_ep1_vs_base": kcut_audit(load("test_base"), load("test_best"), read_jsonl(ds / "probe_test.jsonl"), "v3",
+                                       [], exclude=set(contam["probe_test.jsonl"]["ids"])),
+        "bench_v2_ep1_vs_base": kcut_audit(load("bench_v2_base"), load("bench_v2_best"), bench, "v2",
+                                           _global_forbidden(a.bench)),
+    }
+    for f in sorted(ev.glob("dev_checkpoint-*.json")):
+        rep[f"dev_{f.stem[4:]}_vs_base"] = kcut_audit(load("dev_base"), load(f.stem), read_jsonl(ds / "probe_dev.jsonl"),
+                                                      "v3", [], exclude=set(contam["probe_dev.jsonl"]["ids"]),
+                                                      ks=(25, 50), n_boot=2000)
+    (out / "kcut_audit.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    for name, r in toks.items():
+        print(f"AUDIT2_TOKENS {name} share_capped={r['share_capped']} median={r['tokens'].get('median')}")
+    for name, r in rep.items():
+        k50 = r["k"]["50"]
+        print(f"AUDIT2_KCUT {name} n={r['n_items']} full={r['full_length']['mean']} {r['full_length']['ci95']} "
+              f"k50_prefix={k50['prefix']['mean']} {k50['prefix']['ci95']} "
+              f"k50_window={k50['best_window']['mean']} {k50['best_window']['ci95']} grid={r['regression_grid']}")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="arcana.audit")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -322,8 +438,16 @@ def main(argv=None) -> int:
     r.add_argument("--review-key")
     r.add_argument("--review-n", type=int, default=60)
     r.add_argument("--seed", type=int, default=42)
+    q = sub.add_parser("phase2")
+    q.add_argument("--eval-dir", required=True)
+    q.add_argument("--dataset", required=True)
+    q.add_argument("--data-audit", required=True)
+    q.add_argument("--bench", required=True)
+    q.add_argument("--tokenizer", default="Qwen/Qwen3-8B")
+    q.add_argument("--cap", type=int, default=400)
+    q.add_argument("--out", required=True)
     a = p.parse_args(argv)
-    return {"manifest": cmd_manifest, "data": cmd_data, "pairs": cmd_pairs}[a.cmd](a)
+    return {"manifest": cmd_manifest, "data": cmd_data, "pairs": cmd_pairs, "phase2": cmd_phase2}[a.cmd](a)
 
 
 if __name__ == "__main__":

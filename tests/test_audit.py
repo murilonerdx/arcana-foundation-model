@@ -52,3 +52,27 @@ def test_review_sheet_is_blinded(tmp_path):
     sheet = (tmp_path / "r.csv").read_text(encoding="utf-8")
     assert n == 4 and "base" not in sheet and "checkpoint" not in sheet
     assert set(json.loads((tmp_path / "k.json").read_text())["0"]) == {"id", "answer_1", "flag"}
+
+
+def test_kcut_symmetric_and_grid():
+    a = [{"id": "q0", "answer": "Introducao longa sem nada. " * 10 + "LIL TEX trinta."}]
+    b = [{"id": "q0", "answer": "LIL TEX trinta."}]
+    rep = au.kcut_audit(a, b, ITEMS, "v2", [], ks=(5,), n_boot=200)
+    assert rep["k"]["5"]["prefix"]["mean"] == 1.0          # prefix cut punishes the preamble
+    assert rep["k"]["5"]["best_window"]["mean"] == 0.0     # best window is position-neutral
+    assert rep["full_length"]["mean"] == 0.0 and rep["regression_grid"] == {"no_regression": 1}
+
+
+def test_contaminated_ids_asserts_counts():
+    da = {"eval_overlap": {"probe_test.jsonl": {"items": 10, "items_8gram_overlap_ge_50pct": 2, "ids": ["x", "y"]}}}
+    assert au.contaminated_ids(da, {"probe_test.jsonl": 8})["probe_test.jsonl"]["clean"] == 8
+    try:
+        au.contaminated_ids(da, {"probe_test.jsonl": 7})
+        raise AssertionError("count mismatch must raise")
+    except ValueError:
+        pass
+
+
+def test_paired_boot_ci_contains_mean():
+    r = au.paired_boot([0.1, 0.2, 0.0, 0.3, 0.1], n_boot=500)
+    assert r["ci95"][0] <= r["mean"] <= r["ci95"][1] and r["n"] == 5
