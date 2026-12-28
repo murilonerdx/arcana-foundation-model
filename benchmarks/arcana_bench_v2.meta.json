@@ -18,5 +18,7 @@
    "criada por aleister crowley"
   ]
  ],
- "changes": "v1 (32 items) + 117 items: broader domain coverage (Dee/Enochian history, Hermetica, alchemy, Qabalah, Golden Dawn, grimoires, theurgy, PGM/Hekate, tarot, astral magic, modern occultism), more trap items and 26 general items in total. Facts drafted by Claude from standard scholarship; PENDING HUMAN REVIEW. Keyword scoring = coarse proxy."
+ "changes": "v1 (32 items) + 117 items: broader domain coverage (Dee/Enochian history, Hermetica, alchemy, Qabalah, Golden Dawn, grimoires, theurgy, PGM/Hekate, tarot, astral magic, modern occultism), more trap items and 26 general items in total. Facts drafted by Claude from standard scholarship; PENDING HUMAN REVIEW. Keyword scoring = coarse proxy.",
+ "power_note": "Measured 2026-12-28 in the v0 release checks: with 149 items the paired 95% CI on a J difference is about +/-0.04, so the rc.1 quantization rule (CI lower bound >= -0.03) cannot be met even when the point estimate is positive. Q1 failed for this reason alone (FP8 - bf16 J +0.0067 [-0.0369, 0.047]). Growing the bench is the only legitimate fix; see docs/research/E2_audit_roadmap_pt.md section 17.2.",
+ "status_2026_12_28": "Still the only gate ruler. Items drafted by Claude from standard scholarship and PENDING HUMAN REVIEW. Used for every gate in the E1 rejection and the v0 release attempt."
 }

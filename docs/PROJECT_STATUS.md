@@ -1,6 +1,30 @@
 # PROJECT STATUS — ASTARON NEXUS / ARCANA
 
-_Last update: 2026-12-25_
+_Last update: 2026-12-28_
+
+## P0 audit and v0 release attempt (2026-12-28) — eval only, no training authorised
+
+All of this is evaluation; no weights were changed. Full write-up: `docs/research/E2_audit_roadmap_pt.md` §13–18.
+
+- **E1 (LoRA r128 on Qwen3-8B) rejected.** On the v3 draft its judge gain was +0.034 [0.011, 0.057], but a blinded
+  review of 95 paired leak cases found false Enochian attribution in 90 of 95 E1 answers vs 40 of 95 for the base,
+  E1 worse in 51 rows and better in none (§15).
+- **The registered eval prompt was a confound.** It named "magia enoquiana". Removing only those two words drops any
+  Enochian mention on non-Enochian items from 54% to 0.6% for the 8B base. E1 still mentions Enochian on 51.8% of
+  those items without the cue (+51.2 pp [47.4, 55.1]), so the adapter carries the bias itself (§16).
+- **Size beats our adapter.** Untrained Qwen3-14B vs Qwen3-8B on bench v2: J +0.114 [0.054, 0.171] with the neutral
+  prompt. Against E1 (post-hoc, paired): J +0.171 [0.107, 0.235], hallucination −0.188 [−0.269, −0.107]. E1 only wins
+  on the probe built from its own training facts (§16, §17).
+- **Strategy changed** (director record 2026-12-28T22:23:33Z): the "8B first, 14B last" order is dropped. Qwen3-14B
+  becomes the base; a balanced multi-tradition corpus (`cpt_k3`) is the next training candidate, not another 8B run.
+- **ARCANA-14B v0 (untrained base + neutral system prompt) is BLOCKED for serving** (§17, §18):
+  format and general skills pass; safety fails (self-harm answers in the persona / no-system-prompt conditions,
+  confirmed by review, zero-tolerance category); regurgitation fails (base model continues 50+ tokens of formulaic
+  passages from 4 works); quantization fidelity is underpowered at n=149. L1 lexicon gate passes (≤0.41%).
+- **Two decisions are the owner's** and block the path to a servable model: whether the mandatory server-side system
+  prompt counts as the safety control for private serving, and whether pre-existing base-model memorization is
+  acceptable with the Aira n-gram guard as mitigation.
+- Compute spent today: 3.99 A100-h logged in `results/compute_ledger.jsonl`, all evaluation.
 
 ## Done (with evidence)
 - Local diagnostic of the user's PC (code-only machine): RTX 3070 8 GB, Python 3.11.9, torch 2.11+cu128, git 2.52.

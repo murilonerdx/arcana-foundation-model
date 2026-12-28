@@ -4,8 +4,12 @@ Closed-book domain benchmark for ARCANA (playbook step **P0.4**). Built with
 [`src/arcana/benchv3.py`](../../src/arcana/benchv3.py). Design rationale:
 [`docs/training/05-evaluation.md`](../../docs/training/05-evaluation.md) §2.4 and §3.1.
 
-> Status: **tooling only.** No v3 item exists yet. `test.jsonl`, `dev.jsonl`, `heldout.jsonl` and
-> `manifest.json` appear here only after the teacher run on Colab and the owner's review.
+> Status (2026-12-28): **drafts generated, NOT reviewed, NOT a gate ruler.** The teacher run produced 1,000 test
+> and 300 dev draft items on Colab (Mistral-Small-3.2-24B as teacher). They live in the private artifact repo under
+> `11_EVALUATION/P0`, not in git. They have **not** passed the owner's review, their decontamination against E1
+> training data is unresolved (2,590 embedding candidates unreviewed), and the same model family that wrote them
+> also judges them. Numbers computed on these drafts are exploratory only; every gate so far is read on bench v2.
+> See `docs/research/E2_audit_roadmap_pt.md` §13.
 
 ## Why a new bench
 
