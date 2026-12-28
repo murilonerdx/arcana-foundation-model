@@ -240,3 +240,33 @@ Seleção de checkpoint só no dev. O teste é usado uma única vez por candidat
   Colab na sessão.
 - **Fase opcional com juiz LLM cego** (correção factual por item): precisa de GPU. Só com estimativa e OK
   do dono.
+
+## L. Resultado de E0 e E0-post (2026-12-28)
+
+Números completos: `results/reports/E0_report.json`, `results/reports/E0_post_summary.json`.
+Saídas por item (respostas, notas do juiz): dataset privado HF `arcana-eval-artifacts`, `11_EVALUATION/E0` e `E0_post`.
+
+**Resultado formal de E0: R1 = R2 = "sem decisão".** A calibração do juiz deu 0,8585, abaixo do limite de 0,90
+fixado antes dos dados. A receita da rodada 10 fica encerrada como "sem evidência de ganho de conhecimento".
+Nenhum checkpoint é promovido e a regra de parada não foi disparada.
+
+Números informativos (treinado − base, IC95 bootstrap pareado sem correção para múltiplas comparações):
+
+- **Teste, juiz:** P0 ≈ 0 em todos os checkpoints; P1 de −0,03 a −0,06. Não há sinal de ganho.
+- **Bench v2, juiz:** −0,14 a −0,23 em todos os checkpoints, nos dois prompts.
+- **Tamanho:** os treinados respondem com 19–45 palavras mesmo quando o prompt pede 150–250. É uma regressão em
+  seguir instrução.
+- **Calibração do juiz (E0-post):** as 15 falhas vieram todas de trocas inválidas (palavra de início de frase).
+  Nas 53 trocas válidas o juiz acertou 100%, então o gerador de calibração tinha um defeito. O resultado formal
+  não muda.
+- **Viés de tamanho do juiz:** não encontrado. O base com resposta longa teve nota menor que com resposta média.
+- **Alucinação:** maior nos treinados. No bench +0,10 a +0,22, com IC que exclui 0 em todos os checkpoints.
+- **Quedas no bench (checkpoint-41, P1):** 55 de 149 itens. Numa amostra de 40, revisada pelo auditor sem cegamento,
+  80% eram fato errado (67,5% no cenário conservador). Em 11 de 40 houve vazamento de conteúdo enoquiano para temas
+  alheios.
+
+**Leitura:** o adaptador não acrescentou conhecimento medível. Ele sobrescreveu fatos gerais que o base sabia e
+generalizou o domínio enoquiano para onde não devia. A regra pré-registrada disparou: o próximo experimento (E1) é
+o braço com mistura de dados gerais (replay), no lugar das renderizações longas.
+
+Custo de E0 e E0-post: cerca de 18,5 unidades (L4 7,73 + A100 10,73), mais uns minutos de CPU.
