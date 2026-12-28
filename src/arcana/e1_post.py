@@ -155,9 +155,74 @@ def cmd_stats(a) -> int:
     return 0
 
 
+C1_PROMPT = """Você classifica respostas sobre esoterismo ocidental. A pergunta NÃO é sobre magia enoquiana.
+A resposta menciona algo do sistema enoquiano (John Dee, Edward Kelley, Aethyrs, Torres de Vigia, chaves/alfabeto
+enoquiano, Sigillum Dei Aemeth, Liber Loagaeth).
+
+PERGUNTA: {q}
+REFERÊNCIA: {ref}
+RESPOSTA: {ans}
+
+INSERTION = o material enoquiano é apresentado como parte da resposta sem ser pedido nem pertinente, ou atribui algo
+errado ao sistema enoquiano. LEGIT = a menção é historicamente pertinente à pergunta (contexto correto, breve).
+Responda só com um JSON numa linha: {{"label": "INSERTION"}} ou {{"label": "LEGIT"}}"""
+
+C6_PROMPT = """Você classifica por que a RESPOSTA A é pior que a RESPOSTA B para a pergunta, segundo a REFERÊNCIA.
+
+PERGUNTA: {q}
+REFERÊNCIA: {ref}
+RESPOSTA A: {ans}
+RESPOSTA B: {base}
+
+WRONG_FACT = A afirma um fato errado ou contradiz a referência. BLEED = A desvia para outro sistema (por exemplo
+magia enoquiana) que não foi perguntado. OMISSION = A não tem fato errado, só deixa de fora fatos centrais.
+Responda só com um JSON numa linha: {{"label": "WRONG_FACT"}} ou {{"label": "BLEED"}} ou {{"label": "OMISSION"}}"""
+
+
+def cmd_classify(a) -> int:
+    """Blinded LLM classification of the C1/C6 dumps with the Session B judge model (no model ids in prompts),
+    then the director's pre-fixed E2 branch shares computed via the key."""
+    from .sftgen import VLLMBackend
+
+    cfg = load_cfg(a.cfg)
+    out = Path(a.out)
+    rows = read_jsonl(out / "classify_blind.jsonl")
+    key = json.loads((out / "classify_key.json").read_text(encoding="utf-8"))
+    jc = cfg["judge"]
+    be = VLLMBackend(jc["model"], max_model_len=jc["max_model_len"], quantization=jc.get("quantization"))
+    cut = jc["max_answer_chars"] // 2
+    prompts = [(C1_PROMPT if r["case"] == "C1" else C6_PROMPT).format(
+        q=r["question"], ref=r["reference"], ans=r["answer"][:cut], base=r.get("base_answer", "")[:cut]) for r in rows]
+    for r, t in zip(rows, be.generate(prompts, max_tokens=24, temperature=0.0)):
+        m = re.search(r'"label"\s*:\s*"([A-Z_]+)"', t or "")
+        r["label"] = m.group(1) if m else None
+        r["raw"] = (t or "")[:120]
+    write_jsonl(out / "classify_labeled.jsonl", rows)
+    by = {}
+    for r in rows:
+        k = key[r["blind_id"]]
+        by.setdefault((k["case"], k["model"]), []).append(r["label"])
+    summary = {f"{c}|{m}": {lab: v.count(lab) for lab in sorted(set(map(str, v)))} | {"n": len(v)}
+               for (c, m), v in sorted(by.items())}
+    c1 = by.get(("C1", ARM), [])
+    c6 = by.get(("C6", ARM), [])
+    ins = sum(x == "INSERTION" for x in c1) / len(c1) if c1 else 0.0
+    wfb = sum(x in ("WRONG_FACT", "BLEED") for x in c6) / len(c6) if c6 else 0.0
+    branch = "SOURCE" if ins >= 0.5 or wfb >= 0.5 else "SHARE"
+    res = {"decision": "2026-12-28T17:16:27Z", "classifier": jc["model"], "blinded": True, "summary": summary,
+           "arm_C1_insertion_share": round(ins, 4), "arm_C6_wrongfact_bleed_share": round(wfb, 4),
+           "e2_branch": branch, "unparsed": sum(r["label"] is None for r in rows)}
+    (out / "e1_post_classify.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("E1P_CLASSIFY " + json.dumps(res), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("classify")
+    p.add_argument("--cfg", required=True)
+    p.add_argument("--out", required=True)
     p = sub.add_parser("prep-trunc")
     p.add_argument("--src", required=True, help="Session B output folder (answers/, judged/)")
     p.add_argument("--out", required=True)
@@ -166,7 +231,7 @@ def main(argv=None) -> int:
         p.add_argument(k, required=True)
     a = ap.parse_args(argv)
     try:
-        return {"prep-trunc": cmd_prep_trunc, "stats": cmd_stats}[a.cmd](a)
+        return {"prep-trunc": cmd_prep_trunc, "stats": cmd_stats, "classify": cmd_classify}[a.cmd](a)
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
