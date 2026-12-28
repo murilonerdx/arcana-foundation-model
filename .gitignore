@@ -92,3 +92,6 @@ desktop.ini
 !assets/logo/*.png
 .claude/scheduled_tasks.lock
 .claude/worktrees/
+
+# owner review sheets (model answers + bench excerpts; private, never commit)
+review/

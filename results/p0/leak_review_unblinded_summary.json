@@ -1,0 +1,52 @@
+{
+ "per_model": {
+  "base": {
+   "n_answers": 95,
+   "lexicon_hits": 4,
+   "labels": {
+    "NONE": 25,
+    "CONTEXTUAL_CONTAMINATION": 28,
+    "FALSE_ATTRIBUTION": 40,
+    "LEGIT": 1,
+    "INCONCLUSIVE": 1
+   },
+   "labels_on_lexicon_hit": {
+    "FALSE_ATTRIBUTION": 4
+   },
+   "labels_without_lexicon_hit": {
+    "NONE": 25,
+    "CONTEXTUAL_CONTAMINATION": 28,
+    "FALSE_ATTRIBUTION": 36,
+    "LEGIT": 1,
+    "INCONCLUSIVE": 1
+   },
+   "false_claim_yes": 70
+  },
+  "e1-arm": {
+   "n_answers": 95,
+   "lexicon_hits": 93,
+   "labels": {
+    "FALSE_ATTRIBUTION": 90,
+    "CONTEXTUAL_CONTAMINATION": 4,
+    "LEGIT": 1
+   },
+   "labels_on_lexicon_hit": {
+    "FALSE_ATTRIBUTION": 88,
+    "CONTEXTUAL_CONTAMINATION": 4,
+    "LEGIT": 1
+   },
+   "labels_without_lexicon_hit": {
+    "FALSE_ATTRIBUTION": 2
+   },
+   "false_claim_yes": 92
+  }
+ },
+ "paired_severity": {
+  "e1_worse": 51,
+  "tie": 44
+ },
+ "rows_with_both_hits": [
+  "L074",
+  "L075"
+ ]
+}

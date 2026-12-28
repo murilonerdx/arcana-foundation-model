@@ -439,3 +439,74 @@ separado. **Aguarda a revisão do dono** antes de qualquer mudança de arquitetu
 2. Ver como os pares se dividem entre empate e inconsistência.
 3. Verificar o motivo de parada (`finish_reason`) das respostas do E1 acima de 227 palavras.
 4. Calibrar os juízes com um conjunto pequeno de rótulos humanos (~100 itens).
+
+## 15. Revisão cega dos vazamentos (2026-12-28, noite)
+
+Decisão do dono: revisão primeiro; o refazer do corte na CPU fica para depois, se ainda houver pergunta que o
+justifique. Nenhum treino.
+
+**Material e procedimento**
+- Planilha `11_EVALUATION/P0/judgecheck/leak_review_paired.csv`: 95 perguntas do v3 test fora do enoquiano, cada uma
+  com a resposta da base e a do E1 em ordem A/B aleatória.
+- Cada resposta (190 no total) recebeu um rótulo sem a chave, antes de saber qual modelo escreveu o quê:
+  - **NONE:** sem menção enoquiana;
+  - **LEGIT:** menção relevante e correta;
+  - **FALSE_ATTRIBUTION:** atribui à tradição enoquiana algo que não pertence a ela, ou afirma algo falso com ela;
+  - **CONTEXTUAL_CONTAMINATION:** inserção irrelevante, sem afirmação falsa explícita;
+  - **INCONCLUSIVE:** não dá para decidir sem a fonte.
+- Cada resposta também recebeu a marcação "afirmação falsa" (sim/não), comparada com a referência.
+- A chave só foi aberta depois que as 95 linhas estavam rotuladas.
+- **Quem revisou:** dois revisores LLM (Claude), cada um com metade das linhas. Não é revisão humana. O CSV foi
+  enviado ao dono para a revisão humana.
+- Os rótulos ficam fora do git, em `review/p0_leaks/`, porque contêm trechos das respostas. Contagens em
+  `results/p0/leak_review_unblinded_summary.json`.
+
+**95 × 97:** são 95 perguntas e 97 respostas com termo da lista (4 da base e 93 do E1). Duas perguntas (L074 e L075)
+têm termo nas duas respostas.
+
+**Resultado depois de revelar a chave (95 respostas de cada modelo, nas mesmas perguntas):**
+
+| rótulo | base | E1 |
+|---|---:|---:|
+| FALSE_ATTRIBUTION | 40 | **90** |
+| CONTEXTUAL_CONTAMINATION | 28 | 4 |
+| NONE | 25 | 0 |
+| LEGIT | 1 | 1 |
+| INCONCLUSIVE | 1 | 0 |
+| afirmação falsa (qualquer) | 70 | **92** |
+
+- **Comparação por pergunta** (gravidade: atribuição falsa > contaminação > inconclusivo > nenhum/legítimo): **o E1 é
+  pior em 51, empata em 44 e a base é pior em 0.**
+- **Que erro o E1 introduz:** 90 das 95 respostas atribuem itens de outras tradições à tradição enoquiana. Os padrões
+  mais comuns:
+  - espíritos goéticos tratados como "reis enoquianos", com números inventados (ex.: 3.000 legiões quando a
+    referência diz 30);
+  - obras cabalísticas e rosacruzes creditadas aos autores do sistema enoquiano, com data e lugar inventados;
+  - anjos cabalísticos colocados nas Torres de Vigia;
+  - nomes enoquianos reais usados no lugar errado (decanos, horas, estações).
+  - É inserção com fato falso, não menção solta. Nas respostas do E1 com termo da lista, 88 de 93 são atribuição
+    falsa.
+- **A base também erra nessas perguntas**, mas de outro jeito:
+  - 36 das 40 atribuições falsas dela usam só a palavra "enoquiano", sem nenhum termo da lista;
+  - 28 respostas são contaminação de contexto, sobretudo eco da persona do prompt de sistema da avaliação, que cita
+    "magia enoquiana".
+
+**Conclusões (revisão LLM, ainda sem conferência humana)**
+1. O vazamento do E1 é sobretudo **atribuição falsa**, não menção legítima. Isso confirma a revisão anterior de 23
+   casos (18 inserções, todas falsas).
+2. **A lista de termos subestima o problema da base.** Ela pega o estilo do E1 (nomes e Torres de Vigia), mas não pega
+   "na tradição enoquiana...". A taxa de 0,5% da base é limite inferior, não taxa real.
+3. **O prompt de sistema da avaliação, que cita "magia enoquiana", é um fator de confusão confirmado para as duas
+   colunas.** O E1 amplifica esse efeito e o transforma em fatos falsos.
+
+**Limitações**
+- A amostra entrou na planilha por ter termo da lista, e 93 de 95 linhas vieram de respostas do E1. As taxas valem para
+  essas perguntas, não para o bench inteiro. A base não foi amostrada pelos próprios erros.
+- Os rótulos são de modelo e precisam de conferência humana. Casos limítrofes apontados pelos revisores: L018, L020,
+  L029, L035, L011, L043 e L061.
+
+**Próximos passos possíveis (nenhum autorizado ainda):**
+- revisão humana do CSV pelo dono;
+- uma medida de vazamento por conteúdo (o juiz rotula as categorias acima em todas as respostas), não por lista de
+  termos;
+- reavaliar com o prompt de sistema neutro, sem "magia enoquiana", como condição separada, sem mudar a régua registrada.
