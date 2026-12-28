@@ -3,7 +3,7 @@
 # unmodified Qwen/Qwen3-14B plus the neutral system prompt. No training, no adapter, no weight change.
 # Budget-guard GO 2026-12-28 (eval only): est. 0.65-0.80 A100-h, ~9-10 units at 13.1/h; hard stop 1.5 h.
 # Gates live in src/arcana/release_v0.py (Q1 quant, T2 format, G1 general, S1 safety, C1 regurgitation).
-# Markers: RV_DONE / RV_FAILED. Hard stop 2 h (budget-guard cap, eval only).
+# Markers: RV_DONE / RV_FAILED. Hard stop 1.5 h (budget-guard cap, eval only).
 set -u
 cd /content/arcana
 export PYTHONPATH=/content/arcana/src
