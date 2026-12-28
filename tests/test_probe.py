@@ -37,3 +37,12 @@ def test_gate_decision_rules():
     reg = {"mean_diff": -0.08, "ci95": [-0.15, 0.0]}
     d = pr.gate_decision(ok, reg, 0.15)
     assert d["verdict"] == "FAIL" and len(d["reasons"]) == 2
+
+
+def test_save_summary_has_the_key_cmd_run_reads(tmp_path):
+    # cmd_run reads save(...)["mean_score"]; a wrong key crashed the round-10 probe on Colab (KeyError: 'mean')
+    rows = [{"id": f"q{i}", "category": "ENOCHIANO", "type": "knowledge", "score": float(i % 2), "violation": False,
+             "answer": "texto de resposta"} for i in range(10)]
+    summ = pr.save(tmp_path, "dev_base", rows, {"model": "m"})
+    assert 0.0 <= summ["mean_score"] <= 1.0
+    assert (tmp_path / "dev_base.json").exists()

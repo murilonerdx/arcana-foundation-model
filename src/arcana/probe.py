@@ -132,7 +132,7 @@ def cmd_run(a) -> int:
     # 1. selection on the dev probe (base included, so the gain over the untrained model is visible)
     sel = {}
     base_dev = score_probe(dev, eng.answer([i["question"] for i in dev], None))
-    sel["base"] = save(out, "dev_base", base_dev, {"model": a.base})["mean"]
+    sel["base"] = save(out, "dev_base", base_dev, {"model": a.base})["mean_score"]
     print(f"PROBE_DEV base mean={sel['base']:.3f}", flush=True)
     for ck in cks:
         name = Path(ck).name
@@ -142,7 +142,7 @@ def cmd_run(a) -> int:
             traceback.print_exc()
             print(f"PROBE_DEV_ADAPTER_FAILED {name}", flush=True)
             continue
-        sel[name] = save(out, f"dev_{name}", rows, {"model": a.base, "adapter": ck})["mean"]
+        sel[name] = save(out, f"dev_{name}", rows, {"model": a.base, "adapter": ck})["mean_score"]
         print(f"PROBE_DEV {name} mean={sel[name]:.3f} (base {sel['base']:.3f})", flush=True)
     if len(sel) == 1:
         print("PROBE_FAIL every adapter failed to load", flush=True)
