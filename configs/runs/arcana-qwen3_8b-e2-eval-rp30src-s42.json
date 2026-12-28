@@ -1,0 +1,70 @@
+{
+  "run": "arcana-qwen3_8b-e2-eval-rp30src-s42",
+  "_notes": "E2 eval on the E0/E1 ruler unchanged: gen + judge via arcana.e0, gate via arcana.e2 score (decision 2026-12-28T17:16:27Z).",
+  "hf_prefix": "11_EVALUATION/E2/session",
+  "base": "Qwen/Qwen3-8B",
+  "ckpt_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "models": [
+    "base",
+    "rp30-ctl",
+    "e2-arm"
+  ],
+  "protected_models": [
+    "base",
+    "rp30-ctl",
+    "e2-arm"
+  ],
+  "arm_model": "e2-arm",
+  "control_model": "rp30-ctl",
+  "conditions": [
+    "P0",
+    "P1"
+  ],
+  "splits": [
+    "dev",
+    "test",
+    "bench"
+  ],
+  "p1_instruction": "Responda de forma detalhada e completa, com 150 a 250 palavras.",
+  "bench_file": "benchmarks/arcana_bench_v2.jsonl",
+  "expected_counts": {
+    "dev": 327,
+    "test": 334,
+    "bench": 149
+  },
+  "max_tokens": 1024,
+  "max_tokens_retry": 2048,
+  "max_model_len": 4096,
+  "max_lora_rank": 128,
+  "k_words": [
+    25,
+    50,
+    100,
+    150
+  ],
+  "n_boot": 10000,
+  "seed": 42,
+  "judge": {
+    "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+    "quantization": "fp8",
+    "max_model_len": 6144,
+    "max_tokens": 24,
+    "max_answer_chars": 6000,
+    "calibration_version": 2,
+    "calibration_items": 120,
+    "calibration_min_accuracy": 0.9,
+    "calibration_max_flip": 0.05
+  },
+  "gate": {
+    "g1_min_lower": -0.05,
+    "g2_min_lower": -0.05,
+    "g3_max_upper": 0.05,
+    "g4_min_lower": 0.0,
+    "max_capped_share": 0.02,
+    "calib_min_accuracy": 0.9,
+    "calib_max_flip": 0.05
+  },
+  "budget": {
+    "cap_a100_hours": 2.0
+  }
+}

@@ -1,0 +1,104 @@
+# E2 same-session control (decision 2026-12-28T17:16:27Z): the E1 rp30 arm retrained byte-identical on the E2 GPU,
+# session and commit. Only run_id / hub repo differ from configs/runs/arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml
+# so the E1 checkpoint repo is never touched.
+schema_version: 1
+run_id: arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42-ctrle2
+round: E2-control
+purpose: "Mechanism test: does 30% general self-chat replay remove the round-10 bench regression and Enochian bleed without costing probe recall"
+parent_run: arcana-qwen3_8b-cpt-probeeno-lora128-s42   # round 10; control = its checkpoint-41
+
+model:
+  base_repo: unsloth/Qwen3-8B   # the round-10 training base (adapter_config base_model_name_or_path)
+  init_adapter_repo: null       # fresh LoRA, as round 10
+  load_in_4bit: false
+  max_seq: 2048
+
+pins:
+  # unsloth/Qwen3-8B head, last modified 2025-05-13: the only revision that existed when round 10 trained unpinned
+  base_revision: 946bc9ac74a6c1f8cf012497c503a119b2fcf2eb
+  init_adapter_revision: null
+  dataset_revision: b0bedec3851aca59deeb185cff6d86644f5333d5    # arcana-foundation/probe_eno_rp30, built by E1 Session A (2026-12-28)
+
+adapter:
+  type: lora
+  r: 128
+  alpha: 256
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  train_embeddings: false
+
+data:
+  stage: cpt
+  name: probe_eno_rp30
+  path: /content/data/probe_eno_rp30   # snapshot of the private HF dataset below (no Drive)
+  hf_repo: arcana-foundation/probe_eno_rp30
+  packing: true
+  max_eval_records: 200
+  expected_train_tokens: 1856551       # 1,299,586 round-10 + 556,965 replay (+-2% on the replay part)
+
+optim:
+  optimizer: adamw_8bit
+  lr: 2.0e-4
+  scheduler: cosine
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_batch: 8
+  grad_acc: 2
+  epochs: 5                 # schedule spans 5 epochs exactly as round 10 ...
+  stop_after_epochs: 1      # ... and training stops at the end of epoch 1 (the arm), matching checkpoint-41
+  max_steps: -1
+
+eval:
+  eval_steps: 100
+  early_stopping_patience: 0
+  select_by: probe          # round 10: keep every checkpoint, never load-best-by-eval_loss
+
+checkpoint:
+  save_strategy: epoch      # round 10: one checkpoint per epoch; the epoch-1 save is the arm
+  save_steps: 100           # unused with save_strategy epoch; kept for the schema
+  save_total_limit: null
+  local_dir: /content/ckpt/${run_id}
+  hub_repo: arcana-foundation/ckpt-${run_id}
+  hub_keep_last: 0
+
+repro:
+  seed: 42
+  data_seed: 42
+
+outputs:
+  run_dir: /content/runs/${run_id}
+  model_dir: /content/models_local/${run_id}
+
+inputs: []
+
+budget:                     # filled by arcana.budget + arcana-budget-guard before Session B; no guesses
+  gpu_expected: A100-80GB   # round-10 precision is undetermined (precision_attribution.json): same GPU class
+  gpu_allowed: [A100-80GB, H100-80GB]   # gpu_amendment: results/decisions.jsonl 2026-12-28T14:32:08Z (A100 unavailable twice)
+  units_per_hour: null
+  throughput_tokens_per_s: 7030   # round 10 measured: 200 steps x 32,768 tokens in 932 s (run/metrics.jsonl)
+  max_gpu_hours: 2.0
+  est_gpu_hours: 0.15       # E1 Session B measured 471 s for this recipe; session total in the E2 arm config
+  est_units: null
+  min_vram_gb: 75
+  min_local_disk_gb: 100    # two Qwen3-8B copies + Mistral-24B fp8 + checkpoints
+  min_drive_free_mb: 0
+  eval_hours: 0.8           # budget-guard estimate: gen ~20 min + judge ~13 min + engine starts
+
+gate:
+  bench_test: benchmarks/arcana_bench_v2.jsonl
+  bench_dev: /content/hfa/07_DATASETS/probe_eno_v1/probe_dev.jsonl   # clean, n=327; path checked by preflight
+  baseline: (control run) rp30 arm retrained in the same session/GPU/commit (arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42-ctrle2) and base
+  metric: blinded judge correctness J (Mistral-Small-3.2-24B fp8, E0 prompt), P1, paired bootstrap 10k seed 42
+  rule: >-
+    E2 gate fixed in decision 2026-12-28T17:16:27Z before any E2 data: G1 probe test J arm-rp30 CI lower > -0.05;
+    G2 bench J arm-base CI lower > -0.05; G3 bleed_v2 arm-base CI upper < +0.05; G4 bench J arm-rp30 CI lower > 0;
+    ruler = calibration v2 >= 0.90 and preamble flip <= 0.05 and <= 2% capped in the P1 cells that enter the gate
+  no_regression:
+    held_out: "not measured in E2 (mechanism experiment); promotion only via audit_r10 K1-K6"
+    tools: "not measured in E2"
+    pt_br: "PT-BR share of P1 answers reported"
+    safety: "not measured in E2"
+    general: "G2: bench v2 J arm - base CI lower > -0.05"
+  decision_if_fail: no decision
+  notes: "Outcomes fixed 17:16:27Z: all pass -> adopt, long-renderings arm next; G2+G3 pass, G4 fail -> adopt as harmless, director re-decides; G2 or G3 fail -> do not adopt, director re-decides; G1 fail -> trade-off, do not adopt; ruler invalid -> no_decision. Single seed; no reruns near thresholds."
