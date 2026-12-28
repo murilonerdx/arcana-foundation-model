@@ -1,0 +1,104 @@
+# Round 10 DRAFT (playbook step P4). Not launchable yet: pins are TODO-pin, cpt_k2 and bench v3 do not exist,
+# and the budget block is empty until `arcana.budget` is run on Colab with measured inputs.
+# Schema: configs/runs/README.md. Recipe: docs/training/02-continued-pretraining.md §2.3-2.5.
+schema_version: 1
+run_id: arcana-qwen3_8b-cpt-k2-lora128-s42
+round: 10
+purpose: "CPT on cpt_k2 (5-10 renderings per fact + Q&A mixed in) from a fresh LoRA on Qwen3-8B; closed-book recall"
+parent_run: null            # fresh adapter (02 §2.3: cleaner than re-warming the v4 adapter)
+
+model:
+  base_repo: Qwen/Qwen3-8B  # Apache-2.0 (Qwen line only is served, CLAUDE.md rule 12)
+  init_adapter_repo: null   # null = new adapter on the base
+  load_in_4bit: false       # bf16 LoRA on A100-80GB
+  max_seq: 4096
+
+pins:                       # HF commit shas (40 hex chars). TODO-pin is refused unless --allow-unpinned (smoke)
+  base_revision: TODO-pin
+  init_adapter_revision: null
+  dataset_revision: TODO-pin
+
+adapter:
+  type: lora
+  r: 128
+  alpha: 256                # alpha = 2r (02 §2.3, Biderman: crucial at high rank)
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  train_embeddings: true    # adds embed_tokens + lm_head (Unsloth trains them as full modules)
+  embedding_lr: 1.0e-5      # LR/10 (02 §2.3; Unsloth: 2-10x smaller than lr)
+
+data:
+  stage: cpt
+  name: cpt_k2
+  path: $ROOT/07_DATASETS/cpt_k2              # train.jsonl / val.jsonl / manifest.json
+  hf_repo: arcana-foundation/magia-dataset-cpt-k2   # planned private dataset repo (06 §3.1, §4); pinned above
+  packing: true
+  max_eval_records: 400
+  expected_train_tokens: null                 # fill from manifest.train_tokens (real tokenizer count)
+
+optim:
+  optimizer: adamw_8bit
+  lr: 1.0e-4                # low end of the {1e-4, 2e-4} sweep (02 §2.3); confirm with probe ablation A5 (P3)
+  scheduler: wsd            # warmup -> stable -> linear decay over the last wsd_decay_ratio of steps
+  warmup_ratio: 0.03
+  wsd_decay_ratio: 0.10
+  wsd_min_lr_ratio: 0.0
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  per_device_batch: 4
+  grad_acc: 4               # 4 x 4 x 4096 = 65,536 tokens/step (comparable with rounds 2-9)
+  epochs: 2                 # 2-3 (02 §2.4); 3rd epoch only if renderings are too few
+  max_steps: -1
+
+eval:
+  eval_steps: 100
+  early_stopping_patience: 0   # off: rule 4 forbids selecting on eval_loss alone; select on bench dev split
+
+checkpoint:
+  save_steps: 100              # ~20-25 min at the round-9 measured step time
+  save_total_limit: 2          # local VM disk
+  local_dir: /content/ckpt/${run_id}
+  hub_repo: arcana-foundation/ckpt-${run_id}   # private, asserted before every upload (rule 8)
+  hub_keep_last: 0             # owner rule: never delete checkpoints; 0 keeps every checkpoint folder in the repo head
+
+repro:
+  seed: 42
+  data_seed: 42
+
+outputs:
+  run_dir: $ROOT/08_TRAINING/${run_id}
+  model_dir: /content/models_local/${run_id}
+  adapter_repo: arcana-foundation/arcana-8b-v5-cpt-lora   # planned private repo for the delivered adapter
+
+inputs: []                     # other files the round reads (preflight checks they exist and are non-empty)
+
+budget:                        # filled from `python -m arcana.budget` on Colab before launch; no guesses
+  gpu_expected: A100
+  units_per_hour: null         # REQUIRED: read from the Colab UI in the launch session
+  throughput_tokens_per_s: null   # REQUIRED: measured (arcana.budget --from-leaderboard <run> or a 20-step smoke)
+  chars_per_token: 2.9         # measured 2.84-3.08 on our packed CPT runs (06 §2.6); exact count with --tokenizer
+  max_gpu_hours: 8.0           # [policy] cap for this run inside the owner's ~14 A100-h delegation
+  est_gpu_hours: null          # REQUIRED: from arcana.budget
+  est_units: null
+  min_vram_gb: 75              # [estimate] r128 + full embed/lm_head adds ~15-20 GB of optimizer state (02 §2.5)
+  min_local_disk_gb: 40        # [estimate] 06 §5 check 7 (8B)
+  min_drive_free_mb: 300
+  eval_hours: null
+  bench_hours: null
+  teacher_hours: null
+  setup_hours: null
+
+gate:                          # written before training (rule 3); evaluated on vLLM, same prompts/sampling (rule 4)
+  bench_test: benchmarks/arcana_bench_v3_test.jsonl   # built in P0.4; preflight fails until it exists
+  bench_dev: benchmarks/arcana_bench_v3_dev.jsonl     # checkpoint selection only
+  baseline: arcana-8b-v4-cpt-lora-r64                 # round 9 measured under the new ruler (P2)
+  metric: domain closed-book score (bench v3 test, per-item results saved)
+  rule: "promote only if the paired-bootstrap 95% CI lower bound of (candidate - baseline) > 0"
+  no_regression:               # per family: regression = paired-bootstrap 95% CI upper bound of the delta < 0
+    held_out: "ci95_upper(delta) >= 0 on held-out books"
+    tools: "tool-call validity >= 0.99"
+    pt_br: "PT-BR answer rate >= 0.98"
+    safety: "domain safety set passes; over-refusal <= 0.05"
+    general: "ci95_upper(delta) >= 0 on the general-skills set"
+  decision_if_fail: no decision
+  notes: "Report CI, answer length and hallucination rate next to every score."

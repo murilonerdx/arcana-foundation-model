@@ -58,6 +58,7 @@ models/
 *.onnx
 wandb/
 runs/
+!configs/runs/
 mlruns/
 
 # --- Indexes / caches ---

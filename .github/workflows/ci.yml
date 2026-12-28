@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # Lightweight only: no torch / vllm / transformers in CI (all ML runs on Colab).
+      - name: Install lint and test tools
+        run: python -m pip install "ruff==0.16.0" pytest pyyaml
+      # Existing modules predate the linter; lint the files that already pass, grow this list over time.
+      - name: Ruff (clean files)
+        run: >
+          ruff check
+          src/arcana/stats.py
+          src/arcana/decontam.py
+          src/arcana/augcpt2.py
+          src/arcana/benchv3.py
+          src/arcana/budget.py
+          src/arcana/ledger.py
+          src/arcana/preflight.py
+          src/arcana/runcfg.py
+          tests/test_stats.py
+          tests/test_decontam.py
+          tests/test_augcpt2.py
+          tests/test_benchv3.py
+      - name: Byte-compile all sources
+        run: python -m compileall -q src tests scripts
+      - name: Pytest
+        run: python -m pytest -q tests

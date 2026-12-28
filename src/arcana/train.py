@@ -5,12 +5,17 @@ Stages (separate runs, same LoRA adapter carried forward):
   sft : instruction tuning on verified grounded data (RAFT + closed-book + abstention + OCR fix),
         loss only on assistant tokens. `base` may point to the CPT adapter dir to continue from it.
 
+Run YAMLs (configs/runs/, arcana.runcfg) add: pinned base revision, WSD schedule, data_seed, and checkpoints pushed
+to a private HF repo `ckpt-<run_id>` in the background at every save (resume with --resume-from-hub). JSON configs
+keep their previous behaviour.
+
 Properties: resumes from the last checkpoint automatically; eval every `eval_steps` with early stopping on
 eval_loss; metrics streamed to <rundir>/metrics.jsonl; result.json with runtime, throughput, peak VRAM,
 eval loss/perplexity, config and dataset hashes. Full fine-tuning of 8B does not fit one Colab GPU
 (see DECISIONS.md) — this trains LoRA (bf16) or QLoRA (4-bit) adapters and says so in result.json.
 
     python -m arcana.train --config configs/train_cpt_v2.json --root $ROOT [--smoke 20]
+    python -m arcana.train --run configs/runs/<run_id>.yaml --root $ROOT [--resume-from-hub] [--allow-unpinned]
     python -m arcana.train --estimate $ROOT/08_TRAINING/<run>/result.json --dataset $ROOT/07_DATASETS/cpt_v2 \
         --units-per-hour <rate shown by Colab>
 """
@@ -31,21 +36,106 @@ DEFAULTS = {
     "lr": 1e-4, "emb_lr": 1e-5, "batch": 4, "grad_acc": 4, "epochs": 1, "max_steps": -1,
     "warmup_ratio": 0.03, "weight_decay": 0.01, "eval_steps": 100, "save_steps": 100, "save_total_limit": 2,
     "early_stopping_patience": 3, "seed": 3407, "packing": True, "max_eval_records": 400,
+    # added for run YAMLs; these defaults reproduce the previous behaviour of the JSON configs
+    "lr_scheduler": "cosine", "wsd_decay_ratio": 0.1, "wsd_min_lr_ratio": 0.0, "max_grad_norm": 1.0,
+    "optim": "adamw_8bit", "target_modules": None, "base_revision": None, "data_seed": None,
+    "hub_ckpt_repo": None, "hub_keep_last": 0,
 }
+LINEAR = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 
 def load_cfg(path: str, root: str) -> dict:
-    cfg = {**DEFAULTS, **json.loads(Path(path).read_text(encoding="utf-8"))}
-    for k in ("dataset", "base"):
+    return finalize_cfg(json.loads(Path(path).read_text(encoding="utf-8")), root)
+
+
+def load_run(path: str, root: str, allow_unpinned: bool = False) -> dict:
+    """Run YAML (configs/runs/<run_id>.yaml) -> the same flat dict as a JSON config."""
+    from arcana import runcfg
+
+    return finalize_cfg(runcfg.to_train_cfg(runcfg.load(path, allow_unpinned=allow_unpinned, root=root)), root)
+
+
+def finalize_cfg(raw: dict, root: str) -> dict:
+    cfg = {**DEFAULTS, **raw}
+    for k in ("dataset", "base", "ckpt_dir", "run_dir", "model_dir"):
         if isinstance(cfg.get(k), str):
             cfg[k] = cfg[k].replace("$ROOT", root)
     # rotating checkpoints may live on local disk ("ckpt_dir" in the config) when Drive quota is tight
     cfg["ckpt_dir"] = cfg.get("ckpt_dir") or f"{root}/09_CHECKPOINTS/{cfg['run']}"
-    cfg["run_dir"] = f"{root}/08_TRAINING/{cfg['run']}"
+    cfg["run_dir"] = cfg.get("run_dir") or f"{root}/08_TRAINING/{cfg['run']}"
     # the delivered adapter may live on local disk ("model_dir" in the config) when Drive is full; the round script
     # then backs it up to a private Hugging Face repo
     cfg["model_dir"] = cfg.get("model_dir") or f"{root}/10_MODELS/{cfg['run']}"
     return cfg
+
+
+def wsd_lambda(total_steps: int, warmup_ratio: float, decay_ratio: float, min_lr_ratio: float = 0.0):
+    """Warmup-stable-decay LR multiplier (MiniCPM; 02-continued-pretraining.md §2.3): linear warmup, constant,
+    linear decay to `min_lr_ratio` over the last `decay_ratio` of the steps."""
+    total = max(1, int(total_steps))
+    warm = math.ceil(round(total * warmup_ratio, 6))  # round: 1000 * 0.03 must give 30, not 31
+    decay = max(1, math.ceil(round(total * decay_ratio, 6)))
+    stable_end = max(warm, total - decay)
+
+    def f(step: int) -> float:
+        if step < warm:
+            return step / max(1, warm)
+        if step < stable_end:
+            return 1.0
+        frac = min(1.0, (step - stable_end) / max(1, total - stable_end))
+        return min_lr_ratio + (1.0 - min_lr_ratio) * (1.0 - frac)
+    return f
+
+
+def hub_checkpoint_steps(files) -> list[int]:
+    """Steps of complete checkpoints (with trainer_state.json) under checkpoints/ in a Hub repo file list."""
+    out = set()
+    for f in files:
+        parts = f.split("/")
+        if (len(parts) == 3 and parts[0] == "checkpoints" and parts[2] == "trainer_state.json"
+                and parts[1].startswith("checkpoint-") and parts[1].rsplit("-", 1)[1].isdigit()):
+            out.add(int(parts[1].rsplit("-", 1)[1]))
+    return sorted(out)
+
+
+def _assert_private(api, repo: str) -> None:
+    if not api.model_info(repo).private:
+        raise RuntimeError(f"checkpoint repo {repo} is not private: refusing to upload (rule 8)")
+
+
+def fetch_hub_checkpoint(repo: str, ckpt_dir: str, token: str | None) -> str | None:
+    """Download the newest complete checkpoint from the private Hub repo into ckpt_dir when it is newer than any
+    complete local one. Incomplete local folders are moved aside, never deleted."""
+    import shutil
+
+    from huggingface_hub import HfApi, snapshot_download
+
+    api = HfApi(token=token)
+    if not api.repo_exists(repo):
+        print(f"RESUME_FROM none (no hub repo {repo})", flush=True)
+        return None
+    _assert_private(api, repo)
+    steps = hub_checkpoint_steps(api.list_repo_files(repo))
+    if not steps:
+        print(f"RESUME_FROM none (no checkpoint in {repo})", flush=True)
+        return None
+    local = [int(x.rsplit("-", 1)[1]) for x in glob.glob(f"{ckpt_dir}/checkpoint-*")
+             if x.rsplit("-", 1)[1].isdigit() and Path(x, "trainer_state.json").exists()]
+    s = steps[-1]
+    dest = Path(ckpt_dir, f"checkpoint-{s}")
+    if local and max(local) >= s:
+        print(f"RESUME_FROM {max(local)} (local checkpoint is as new as the hub)", flush=True)
+        return None
+    if dest.exists():
+        dest.rename(f"{dest}_incomplete_{int(time.time())}")
+    tmp = Path(ckpt_dir, "_hub_download")
+    snapshot_download(repo, allow_patterns=[f"checkpoints/checkpoint-{s}/*"], local_dir=str(tmp), token=token)
+    src = tmp / "checkpoints" / f"checkpoint-{s}"
+    if not (src / "trainer_state.json").exists():
+        raise RuntimeError(f"hub checkpoint {repo}:checkpoints/checkpoint-{s} has no trainer_state.json")
+    shutil.move(str(src), str(dest))
+    print(f"RESUME_FROM {s} (downloaded from {repo})", flush=True)
+    return str(dest)
 
 
 def read_jsonl(p: str) -> list[dict]:
@@ -71,7 +161,7 @@ def build_datasets(cfg: dict, tok):
     return tr, va, len(train), sum(len(x["text"]) for x in tr)
 
 
-def train(cfg: dict, smoke: int = 0) -> dict:
+def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
     import torch
     import unsloth  # noqa: F401  (must be imported before transformers/trl)
     from transformers import TrainerCallback
@@ -81,14 +171,15 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         os.makedirs(cfg[k], exist_ok=True)
     Path(cfg["run_dir"], "config.json").write_text(json.dumps(cfg, indent=1), encoding="utf-8")
 
+    load_kw = {"revision": cfg["base_revision"]} if cfg.get("base_revision") else {}
     model, tok = FastLanguageModel.from_pretrained(cfg["base"], max_seq_length=cfg["max_seq"],
-                                                   load_in_4bit=cfg["load_in_4bit"], dtype=None)
+                                                   load_in_4bit=cfg["load_in_4bit"], dtype=None, **load_kw)
     if hasattr(model, "peft_config"):  # continuing from a previous stage's adapter
         for n, p in model.named_parameters():
             p.requires_grad = "lora_" in n
         print("continuing adapter from", cfg["base"])
     else:
-        target = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+        target = list(cfg.get("target_modules") or LINEAR)
         if cfg["train_embeddings"]:
             target += ["embed_tokens", "lm_head"]
         model = FastLanguageModel.get_peft_model(model, r=cfg["lora_r"], lora_alpha=cfg["lora_alpha"],
@@ -103,10 +194,15 @@ def train(cfg: dict, smoke: int = 0) -> dict:
     common = dict(output_dir=cfg["ckpt_dir"], per_device_train_batch_size=cfg["batch"],
                   gradient_accumulation_steps=cfg["grad_acc"], num_train_epochs=cfg["epochs"],
                   max_steps=smoke if smoke else cfg["max_steps"], learning_rate=cfg["lr"],
-                  warmup_ratio=cfg["warmup_ratio"], lr_scheduler_type="cosine", weight_decay=cfg["weight_decay"],
-                  optim="adamw_8bit", bf16=bf16, fp16=not bf16, logging_steps=5, seed=cfg["seed"],
+                  warmup_ratio=cfg["warmup_ratio"], weight_decay=cfg["weight_decay"],
+                  # wsd: a LambdaLR replaces the scheduler below; "constant" is only the placeholder name
+                  lr_scheduler_type="constant" if cfg["lr_scheduler"] == "wsd" else cfg["lr_scheduler"],
+                  max_grad_norm=cfg["max_grad_norm"],
+                  optim=cfg["optim"], bf16=bf16, fp16=not bf16, logging_steps=5, seed=cfg["seed"],
                   save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=cfg["save_total_limit"],
                   report_to="none")
+    if cfg.get("data_seed") is not None:
+        common["data_seed"] = cfg["data_seed"]
     if cfg["train_embeddings"]:
         common["embedding_learning_rate"] = cfg["emb_lr"]
     if va is not None and not smoke:
@@ -169,8 +265,68 @@ def train(cfg: dict, smoke: int = 0) -> dict:
                     self.trainer.model.save_pretrained(f"{cfg['ckpt_dir']}/lora_best")
                     tok.save_pretrained(f"{cfg['ckpt_dir']}/lora_best")
 
+    class HubCheckpoints(TrainerCallback):
+        """Push every saved checkpoint to the private repo ckpt-<run_id> in the background (rule 8). One upload at a
+        time: the next save waits for the previous upload, so uploads never pile up and local rotation never deletes
+        a folder that is still being read. Privacy is asserted right before each commit. Only the newest
+        `hub_keep_last` checkpoint folders stay in the repo head; older ones remain in the git history."""
+
+        def __init__(self, repo, keep_last, token):
+            from huggingface_hub import HfApi
+
+            self.api, self.repo, self.keep, self.future = HfApi(token=token), repo, int(keep_last or 0), None
+            self.api.create_repo(repo, private=True, exist_ok=True)
+            _assert_private(self.api, repo)
+            files = self.api.list_repo_files(repo)
+            self.on_hub = sorted({int(f.split("/")[1].rsplit("-", 1)[1]) for f in files
+                                  if f.startswith("checkpoints/checkpoint-") and f.count("/") >= 2
+                                  and f.split("/")[1].rsplit("-", 1)[1].isdigit()})
+            print(f"hub checkpoints -> {repo} (private; on hub: {self.on_hub or 'none'})", flush=True)
+
+        def _push(self, step, folder):
+            from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+
+            _assert_private(self.api, self.repo)
+            ops = [CommitOperationAdd(path_in_repo=f"checkpoints/checkpoint-{step}/{f.relative_to(folder).as_posix()}",
+                                      path_or_fileobj=str(f)) for f in sorted(folder.rglob("*")) if f.is_file()]
+            for name in ("metrics.jsonl", "config.json"):  # small, still being appended: upload a snapshot
+                p = Path(cfg["run_dir"], name)
+                if p.exists():
+                    ops.append(CommitOperationAdd(path_in_repo=f"run/{name}", path_or_fileobj=p.read_bytes()))
+            names = sorted(set(self.on_hub) | {step})
+            drop = names[:-self.keep] if self.keep > 0 else []
+            ops += [CommitOperationDelete(path_in_repo=f"checkpoints/checkpoint-{s}/", is_folder=True) for s in drop]
+            info = self.api.create_commit(self.repo, operations=ops, commit_message=f"{cfg['run']} checkpoint {step}")
+            self.on_hub = [s for s in names if s not in drop]
+            print(f"CKPT_PUSHED step={step} sha={info.oid}", flush=True)
+
+        def wait(self):
+            if self.future is not None:
+                try:
+                    self.future.result()
+                except Exception as e:  # noqa: BLE001  keep training; the next save retries with a newer checkpoint
+                    print(f"CKPT_PUSH_FAILED {type(e).__name__}: {e}", flush=True)
+                self.future = None
+
+        def on_save(self, a, state, control, **kw):
+            if not state.is_world_process_zero:
+                return
+            folder = Path(a.output_dir, f"checkpoint-{state.global_step}")
+            if not Path(folder, "trainer_state.json").exists():
+                print(f"CKPT_PUSH_SKIPPED incomplete {folder}", flush=True)
+                return
+            self.wait()
+            self.future = self.api.run_as_future(self._push, state.global_step, folder)
+
+    hub_cb = None
+    if cfg.get("hub_ckpt_repo") and not smoke:
+        token = os.environ.get("HF_TOKEN")
+        if not token:
+            raise RuntimeError("HF_TOKEN is required to push checkpoints to the private hub repo (rule 8)")
+        hub_cb = HubCheckpoints(cfg["hub_ckpt_repo"], cfg["hub_keep_last"], token)
+
     eval_cb = EvalOnSave()
-    cbs = [Log()]
+    cbs = [Log()] + ([hub_cb] if hub_cb else [])
     if va is not None and not smoke:
         cbs.append(eval_cb)
         if cfg["early_stopping_patience"]:
@@ -187,10 +343,25 @@ def train(cfg: dict, smoke: int = 0) -> dict:
             parts = ("<|im_start|>user\n", "<|im_start|>assistant\n")
         trainer = train_on_responses_only(trainer, instruction_part=parts[0], response_part=parts[1])
     eval_cb.trainer = trainer
+    if cfg["lr_scheduler"] == "wsd":
+        from torch.optim.lr_scheduler import LambdaLR
+
+        def _wsd_scheduler(num_training_steps, optimizer=None):
+            if trainer.lr_scheduler is None:
+                trainer.lr_scheduler = LambdaLR(optimizer or trainer.optimizer,
+                                                wsd_lambda(num_training_steps, cfg["warmup_ratio"],
+                                                           cfg["wsd_decay_ratio"], cfg["wsd_min_lr_ratio"]))
+                trainer._created_lr_scheduler = True
+                print(f"LR_SCHEDULER wsd steps={num_training_steps} warmup={cfg['warmup_ratio']} "
+                      f"decay={cfg['wsd_decay_ratio']}", flush=True)
+            return trainer.lr_scheduler
+        trainer.create_scheduler = _wsd_scheduler  # instance override; Trainer calls self.create_scheduler
 
     # resume only from complete checkpoints; a save interrupted mid-way leaves a folder without trainer_state.json
     # (moved aside, never deleted)
     resume = None
+    if not smoke and resume_from_hub and cfg.get("hub_ckpt_repo"):
+        fetch_hub_checkpoint(cfg["hub_ckpt_repo"], cfg["ckpt_dir"], os.environ.get("HF_TOKEN"))
     if not smoke:
         for d in sorted((x for x in glob.glob(f"{cfg['ckpt_dir']}/checkpoint-*") if x.rsplit("-", 1)[1].isdigit()),
                        key=lambda x: int(x.rsplit("-", 1)[1])):
@@ -201,7 +372,11 @@ def train(cfg: dict, smoke: int = 0) -> dict:
                 print(f"moved incomplete checkpoint aside: {d}", flush=True)
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    out = trainer.train(resume_from_checkpoint=resume)
+    try:
+        out = trainer.train(resume_from_checkpoint=resume)
+    finally:
+        if hub_cb is not None:
+            hub_cb.wait()  # last upload must finish before the process exits
     dt = time.time() - t0
     ev = trainer.evaluate() if (va is not None and not smoke) else {}
     steps = out.global_step
@@ -219,6 +394,9 @@ def train(cfg: dict, smoke: int = 0) -> dict:
         "dataset_manifest": json.loads((Path(cfg["dataset"]) / "manifest.json").read_text(encoding="utf-8")).get("files")
         if (Path(cfg["dataset"]) / "manifest.json").exists() else None,
         "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "run_yaml": cfg.get("_run_yaml"), "unpinned": cfg.get("_unpinned"), "base_revision": cfg.get("base_revision"),
+        "lr_scheduler": cfg["lr_scheduler"], "seed": cfg["seed"], "data_seed": cfg.get("data_seed"),
+        "ckpt_repo": cfg.get("hub_ckpt_repo"),
     }
     Path(cfg["run_dir"], "smoke.json" if smoke else "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     if not smoke:
@@ -262,7 +440,11 @@ def estimate(result_path: str, dataset: str, units_per_hour: float | None, max_s
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config")
+    ap.add_argument("--config", help="legacy JSON config (configs/train_*.json)")
+    ap.add_argument("--run", help="run YAML (configs/runs/<run_id>.yaml)")
+    ap.add_argument("--allow-unpinned", action="store_true", help="accept TODO-pin revisions (smoke tests only)")
+    ap.add_argument("--resume-from-hub", action="store_true",
+                    help="download the newest checkpoint from the private ckpt repo before resuming")
     ap.add_argument("--root", default=os.environ.get("ROOT", "."))
     ap.add_argument("--smoke", type=int, default=0, help="run N steps only, write smoke.json, save nothing")
     ap.add_argument("--estimate", help="smoke.json/result.json to project a full run from")
@@ -272,7 +454,15 @@ def main(argv=None) -> int:
     if a.estimate:
         estimate(a.estimate, a.dataset, a.units_per_hour)
         return 0
-    train(load_cfg(a.config, a.root), a.smoke)
+    if bool(a.config) == bool(a.run):
+        ap.error("pass exactly one of --config or --run")
+    if a.run:
+        cfg = load_run(a.run, a.root, a.allow_unpinned)
+        if cfg.get("_unpinned") and not a.smoke:
+            ap.error("unpinned revisions are only allowed with --smoke (rule 1)")
+    else:
+        cfg = load_cfg(a.config, a.root)
+    train(cfg, a.smoke, resume_from_hub=a.resume_from_hub)
     return 0
 
 
