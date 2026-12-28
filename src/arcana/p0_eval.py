@@ -233,9 +233,17 @@ def cmd_stats(a) -> int:
     items = load_drafts(a.drafts)
     idx = {i["id"]: i for i in items}
     mb, ma = (metrics(read_jsonl(out / f"{m}__v3.judged.jsonl"), idx) for m in MODELS)
-    rep = {}
+    leaked: set[str] = set()
+    cr = out / "contam_report.json"
+    if cr.exists():  # lexical leaks (8-gram/LCS) from E1 training and from dev into test; embedding flags excluded
+        c = json.loads(cr.read_text(encoding="utf-8"))
+        for blk in ("e1_train_vs_v3", "v3_dev_vs_v3_test"):
+            for v in c[blk]["eval_sets"].values():
+                leaked |= set(v["leaked_item_ids"])
+    rep = {"_leaked_ids_excluded_in_CLEAN": sorted(leaked)}
     for sp in SPLITS:
         groups = {"ALL": [i["id"] for i in items if i["split"] == sp],
+                  "ALL_CLEAN": [i["id"] for i in items if i["split"] == sp and i["id"] not in leaked],
                   "NON_ENOCHIAN": [i["id"] for i in items if i["split"] == sp and i["category"] not in ENO_CATS]}
         for i in items:
             if i["split"] == sp:
@@ -244,6 +252,7 @@ def cmd_stats(a) -> int:
                    for g, ids in sorted(groups.items())}
     (out / "v3_stats.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
     short = {sp: {g: (v["J"]["n"], v["J"].get("base"), v["J"].get("e1")) for g, v in rep[sp].items()} for sp in SPLITS}
+    short["n_leaked_excluded"] = len(leaked)
     print("P0E_STATS " + json.dumps(short, ensure_ascii=False), flush=True)
     return 0
 
