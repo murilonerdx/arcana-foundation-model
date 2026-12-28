@@ -166,7 +166,7 @@ def cmd_gen(a) -> int:
     splits = load_splits(cfg, a.data)
     out = Path(a.out, "answers")
     out.mkdir(parents=True, exist_ok=True)
-    ck = {Path(p).name: p for p in sorted(Path(a.ckpt_dir).glob("checkpoint-*")) if (p / "adapter_config.json").exists()}
+    ck = {Path(p).name: str(p) for p in sorted(Path(a.ckpt_dir).glob("checkpoint-*")) if (p / "adapter_config.json").exists()}
     missing = [m for m in cfg["models"] if m != "base" and m not in ck]
     if missing:
         raise SystemExit(f"E0_MISSING_CHECKPOINTS {missing}")
