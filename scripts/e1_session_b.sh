@@ -58,6 +58,28 @@ assert HfApi().repo_info(repo, repo_type="dataset").private, f"{repo} must be pr
 snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dst)
 print("E1B_DATA", repo, rev, sorted(os.listdir(dst)))
 PY
+# 1b. answer-side decontam of the replay records (auditor note 2026-12-28): report only; an exact hit stops before training
+python3 -c "import sentence_transformers" 2>/dev/null || pip install -q sentence-transformers >> /content/pip_e1b.log 2>&1
+python3 - "$RUN" "$DATA" "$OUT/replay_answer_decontam.json" <<'PY' || fail "replay answer decontam hit (no training; director re-decides)"
+import json, sys, yaml
+from arcana import decontam
+c = yaml.safe_load(open(sys.argv[1])); data = sys.argv[2]
+rows = [json.loads(l) for l in open(f"{c['data']['path']}/train.jsonl", encoding="utf-8")]
+rep = [r for r in rows if r.get("kind") == "replay_selfchat"]
+tmp = "/content/replay_answers.jsonl"
+with open(tmp, "w", encoding="utf-8") as f:
+    for i, r in enumerate(rep):
+        f.write(json.dumps({"id": r["oasst_id"], "text": r["messages"][1]["content"]}, ensure_ascii=False) + "\n")
+report, removed = decontam.run([tmp], [f"{data}/arcana_bench_v2.jsonl", f"{data}/probe_dev.jsonl",
+                                       f"{data}/probe_test.jsonl"], embed=True, embed_remove=False)
+t = report["totals"]
+out = {"replay_records": len(rep), "totals": t, "flagged_ids": sorted(removed)}
+json.dump(out, open(sys.argv[3], "w"), indent=1, default=list)
+print("E1B_REPLAY_DECONTAM", json.dumps(out, default=list))
+# exact overlap (8-gram / LCS) stops; embedding-only hits are fuzzy: recorded for the auditor, training goes on
+sys.exit(0 if len(rep) == 967 and t["flagged_ngram"] + t["flagged_lcs"] == 0 else 4)
+PY
+push "$OUT" 11_EVALUATION/E1/session_b
 python3 -c "import unsloth" 2>/dev/null || { say "installing unsloth"; pip install -q unsloth >> /content/pip_e1b.log 2>&1 || fail "pip unsloth"; }
 python3 -c "import unsloth, transformers, trl, peft; print('TRAIN_LIBS', unsloth.__version__, transformers.__version__, trl.__version__, peft.__version__)"
 if ! ls /content/ckpt/$RID/checkpoint-*/trainer_state.json >/dev/null 2>&1; then
