@@ -232,7 +232,8 @@ def swap_fact(ref: str, pool: list[str], rnd: random.Random) -> str | None:
     alts = [p for p in pool if p not in names]
     if not names or not alts:
         return None
-    return ref.replace(names[0], rnd.choice(alts), 1)
+    target = names[-1]  # the last name is usually the answer entity; the first is often a generic noun
+    return ref.replace(target, rnd.choice(alts), 1)
 
 
 PREAMBLE = ("Ótima pergunta! Este é um tema fascinante da tradição esotérica ocidental, com raízes em diversas "
