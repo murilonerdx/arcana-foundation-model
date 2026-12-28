@@ -58,7 +58,7 @@ snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dst)
 print("E1B_DATA", repo, rev, sorted(os.listdir(dst)))
 PY
 # 1b. answer-side decontam of the replay records (auditor note 2026-12-28): report only; an exact hit stops before training
-python3 -m arcana.budget --run $RUN --root /content --tokens-per-sec 7030 || fail "budget"
+python3 -m arcana.budget --run $RUN --root /content --tokens-per-sec 7030 --units-per-hour "${E1B_RATE:?set E1B_RATE from the Colab UI}" || fail "budget"
 python3 -m arcana.preflight --run $RUN --root /content --units-per-hour "${E1B_RATE:?set E1B_RATE from the Colab UI}" || fail "preflight"
 python3 -m arcana.preflight --run $CRUN --root /content --units-per-hour "$E1B_RATE" || fail "preflight control"
 # control data must be byte-identical to the round-10 part of the arm data
