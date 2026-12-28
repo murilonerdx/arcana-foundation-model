@@ -32,6 +32,9 @@ say "E1B_START"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | tr -d ' ')
 [ "${MEM:-0}" -ge 76000 ] || fail "GPU has ${MEM} MiB; E1 needs an A100-80GB or H100-80GB"
+GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)
+case "$GPU" in *H100*) python3 -c "import sys; sys.exit(0 if float('${E1B_RATE:-99}') <= 20 else 1)" \
+  || fail "H100 rate ${E1B_RATE:-unset} > 20 units/h (director cap 2026-12-28T14:32:08Z)";; esac
 DISK=$(df -BG --output=avail /content | tail -1 | tr -dc 0-9)
 say "DISK_FREE_GB $DISK"; [ "${DISK:-0}" -ge 100 ] || fail "only ${DISK} GB free on /content, need 100"
 python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVALUATION/audit_r10_phase2 \
@@ -43,20 +46,6 @@ python3 scripts/sync_artifacts_hf.py pull "$HFA" 11_EVALUATION/E1/session_b >/de
   && cp -rn "$HFA/11_EVALUATION/E1/session_b/." "$OUT/" && say "resumed: $(ls "$OUT/answers" 2>/dev/null | wc -l) answer files"
 python3 -c "import vllm" 2>/dev/null || { say "installing vllm"; pip install -q vllm > /content/pip_e1b.log 2>&1 || fail "pip vllm"; }
 python3 -c "import vllm; print('VLLM_VERSION', vllm.__version__)"
-
-# 0. judge calibration v2 (no answer files yet: the judge stage only writes judge_calibration.json)
-if [ ! -f "$OUT/judge_calibration.json" ]; then
-  T0=$(date +%s)
-  python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge calibration"
-  say "E1B_CALIB_SECONDS $(( $(date +%s) - T0 ))"; push "$OUT" 11_EVALUATION/E1/session_b
-fi
-python3 - "$OUT/judge_calibration.json" <<'PY'
-import json, sys
-r = json.load(open(sys.argv[1]))["report"]
-print("E1B_CALIBRATION", json.dumps(r))
-sys.exit(0 if r.get("passed") else 3)
-PY
-if [ $? -ne 0 ]; then say "E1B_CALIB_FAILED (judge calibration v2 did not pass: no training, director re-decides)"; finish; exit 0; fi
 
 # 1. training data snapshot at the pinned revision, then train (stops after epoch 1)
 python3 - "$RUN" <<'PY' || fail "dataset snapshot"
@@ -101,6 +90,20 @@ print("E1B_REPLAY_DECONTAM", json.dumps(out, default=list))
 sys.exit(0 if len(rep) == 967 and t["flagged_ngram"] + t["flagged_lcs"] == 0 else 4)
 PY
 push "$OUT" 11_EVALUATION/E1/session_b
+# 0. judge calibration v2 (no answer files yet: the judge stage only writes judge_calibration.json)
+if [ ! -f "$OUT/judge_calibration.json" ]; then
+  T0=$(date +%s)
+  python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge calibration"
+  say "E1B_CALIB_SECONDS $(( $(date +%s) - T0 ))"; push "$OUT" 11_EVALUATION/E1/session_b
+fi
+python3 - "$OUT/judge_calibration.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))["report"]
+print("E1B_CALIBRATION", json.dumps(r))
+sys.exit(0 if r.get("passed") else 3)
+PY
+if [ $? -ne 0 ]; then say "E1B_CALIB_FAILED (judge calibration v2 did not pass: no training, director re-decides)"; finish; exit 0; fi
+
 python3 -c "import unsloth" 2>/dev/null || { say "installing unsloth"; pip install -q unsloth >> /content/pip_e1b.log 2>&1 || fail "pip unsloth"; }
 python3 -c "import unsloth, transformers, trl, peft; print('TRAIN_LIBS', unsloth.__version__, transformers.__version__, trl.__version__, peft.__version__)"
 if ! ls /content/ckpt/$RID/checkpoint-*/trainer_state.json >/dev/null 2>&1; then

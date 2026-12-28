@@ -216,3 +216,15 @@ def test_e1_never_writes_to_e0_folder():
         e0.hf_prefix({"run": "arcana-qwen3_8b-e1-x"})
     with pytest.raises(SystemExit):
         e0.hf_prefix({"run": "arcana-qwen3_8b-e1-x", "hf_prefix": "11_EVALUATION/E0/"})
+
+
+def test_preflight_gpu_matches_real_device_names():
+    from arcana.preflight import gpu_matches
+
+    allowed = ["A100-80GB", "H100-80GB"]
+    assert gpu_matches("NVIDIA A100-SXM4-80GB", 79.2, allowed)
+    assert gpu_matches("NVIDIA A100 80GB PCIe", 79.1, allowed)
+    assert gpu_matches("NVIDIA H100 80GB HBM3", 79.6, allowed)
+    assert not gpu_matches("NVIDIA A100-SXM4-40GB", 39.4, allowed)
+    assert not gpu_matches("NVIDIA L4", 22.5, allowed)
+    assert not gpu_matches("Tesla T4", 15.0, allowed)

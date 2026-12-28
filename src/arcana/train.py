@@ -413,6 +413,11 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
             else:
                 Path(d).rename(f"{d}_incomplete_{int(time.time())}")
                 print(f"moved incomplete checkpoint aside: {d}", flush=True)
+    if resume and cfg.get("stop_after_epochs"):
+        ep = json.loads(Path(resume, "trainer_state.json").read_text(encoding="utf-8")).get("epoch") or 0
+        if ep >= cfg["stop_after_epochs"] - 1e-6:  # resuming would train past the stop (on_epoch_end fires later)
+            print(f"STOP_AFTER_EPOCHS_ALREADY_DONE resume={resume} epoch={ep}", flush=True)
+            return {"run": cfg["run"], "skipped": "stop_after_epochs already reached", "resume": resume, "epoch": ep}
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     try:

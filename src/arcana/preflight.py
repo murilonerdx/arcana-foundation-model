@@ -170,6 +170,21 @@ def gpu_info() -> tuple[str, float] | None:
     return name, float(mib) / 1024
 
 
+def gpu_matches(name: str, gb: float, allowed: list[str]) -> bool:
+    """'A100-80GB' matches 'NVIDIA A100-SXM4-80GB' and 'NVIDIA A100 80GB PCIe': same family, VRAM >= the size
+    named (torch reports ~79.2 GiB for an 80 GB card, so 5% slack)."""
+    import re
+
+    for want in allowed:
+        m = re.match(r"([A-Za-z]+\d+)(?:-(\d+)GB)?$", want.strip())
+        if not m:
+            continue
+        fam, size = m.group(1).lower(), m.group(2)
+        if fam in name.lower().replace(" ", "") and (size is None or gb >= 0.95 * int(size)):
+            return True
+    return False
+
+
 def check_gpu(rep: Report, cfg: dict, soft: bool) -> None:
     b = cfg["budget"]
     gi = gpu_info()
@@ -179,8 +194,9 @@ def check_gpu(rep: Report, cfg: dict, soft: bool) -> None:
         return
     name, gb = gi
     rep.info["gpu"] = name
-    if b.get("gpu_expected") and b["gpu_expected"].lower() not in name.lower():
-        bad(f"{name} is not the expected {b['gpu_expected']}")
+    allowed = b.get("gpu_allowed") or ([b["gpu_expected"]] if b.get("gpu_expected") else [])
+    if allowed and not gpu_matches(name, gb, allowed):
+        bad(f"{name} {gb:.1f} GB is not one of {allowed}")
     elif gb < b["min_vram_gb"]:
         bad(f"{name} {gb:.1f} GB < min_vram_gb {b['min_vram_gb']}")
     else:
