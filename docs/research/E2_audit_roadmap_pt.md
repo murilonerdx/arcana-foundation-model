@@ -278,3 +278,103 @@ Tudo abaixo é **[HIPÓTESE]** até ser medido; os números são limites ou alvo
 - **Rótulo de domínio do E2:** juiz e regex discordam (1,5% vs 45%); conferência humana pendente.
 - **Validação:** números conferidos pelo `arcana-eval-auditor` (2026-12-28); as leituras corrigidas acima seguem os
   apontamentos dele.
+
+## 13. P0: bench v3 (rascunho), paráfrases, roteador e contaminação (2026-12-28, 18:18–19:09Z)
+
+Só avaliação. Nenhum treino, nenhum peso alterado. Números em `results/p0/` (extraídos; arquivos completos e por item
+no HF privado `11_EVALUATION/P0/`). Conferidos pelo `arcana-eval-auditor`; as leituras abaixo seguem os apontamentos
+dele.
+
+### 13.1 Manifesto do bench v3 (rascunho)
+
+- 1.300 itens gerados por Mistral-Small-3.2-24B a partir dos trechos dos livros (`src/arcana/benchv3.py`):
+  **dev 300** (181 documentos) e **test 1.000** (582 documentos), divididos **por documento**, sobreposição 0.
+- Domínios (test): enoquiano 132, liber_loagaeth 19, cabala 106, golden_dawn 20, grimórios 115, hermetismo 101,
+  alquimia 107, teurgia 69, hekate 16, tarô 81, astrologia/magia natural 73, ocultismo moderno 104, método 57.
+- Tipos (test): conhecimento 523, comparação 118, método 124, armadilha 91, incerteza 64, geral 80.
+  Formatos: resposta curta 541, múltipla escolha 304, V/F 91, incerteza 64.
+- Manifesto por item (id, divisão, domínio, tipo, formato, documento, trecho): `manifest_items.jsonl` no HF.
+- **Status: RASCUNHO.** A revisão do dono (review-export/import) não foi feita. Não serve de régua de promoção.
+
+### 13.2 Contaminação
+
+- Método: 8-gramas + LCS contam como vazamento; similaridade de embedding (e5-small ≥ 0,9) é só candidata.
+- Treino do E1 × v3: 2 itens do dev e 3 do test com sobreposição lexical.
+- Dev × test do v3: 10 itens do test.
+- v3 × bench v2 e probe: 0.
+- Itens vazados (15) saem no recorte `ALL_CLEAN`; o resultado não muda (test J +0,033 [0,010, 0,057], n = 987).
+- **Não se pode dizer que o v3 está limpo do treino do E1:** há 2.590 (test) e 432 (dev) candidatos por embedding
+  não revisados, e os dois podem vir dos mesmos trechos do RAG (não verificado).
+
+### 13.3 Base × E1 no v3 test (n = 1.000; diferença E1 − base, IC 95%)
+
+| métrica | base | E1 | diferença |
+|---|---:|---:|---|
+| J (juiz E0) | 0,368 | 0,402 | +0,034 [0,011, 0,057] |
+| alucinação (juiz E0) | 0,585 | 0,569 | −0,016 [−0,045, 0,013] |
+| atribuição errada | 0,313 | 0,429 | **+0,116 [0,085, 0,149]** |
+| qualidade 1–5 | 3,51 | 3,62 | +0,115 [0,06, 0,17] |
+| vazamento enoquiano (n = 848) | 0,005 | 0,110 | **+0,105 [0,085, 0,126]** |
+| palavras por resposta | 173 | 152 | −21 |
+
+- Fora do enoquiano (n = 849): J +0,034 [0,008, 0,060]; atribuição errada +0,119 [0,085, 0,152].
+- **Nenhum domínio sozinho** mostra ganho de J com limite inferior acima de 0. Atribuição errada sobe com IC fora de 0
+  em cabala (+0,19), grimórios (+0,17) e tarô (+0,16); golden_dawn e hekate também, mas com n < 30.
+- Enoquiano (n = 132): J +0,019 [−0,038, 0,076]. O ganho aparece nos fatos treinados do probe (+0,12) e **não se
+  espalha com clareza** para os documentos enoquianos mais amplos do v3. Isso não prova ausência de ganho: o teste só
+  detectaria um ganho maior que ~0,08.
+- Domínios com menos de 30 itens (liber_loagaeth, golden_dawn, hekate): sem conclusão.
+- Tabela completa por domínio e por métrica: `results/p0/v3_eval_summary.json`.
+
+**Leitura permitida:** no v2 o E1 é pior; no v3 rascunho o E1 tem J um pouco maior, com mais atribuição errada e mais
+vazamento. Os dois não se comparam direto (itens, referências, escala e possível viés de estilo do juiz diferem).
+
+**Fatores de confusão:**
+- Mistral escreveu as perguntas e referências do v3 **e** é o juiz.
+- O bootstrap não agrupa por documento (1.000 itens de 582 documentos): os ICs estão estreitos demais.
+- O juiz de atribuição e qualidade não foi calibrado.
+- A alucinação de 0,585 na base provavelmente mede também o tamanho da resposta contra referências de 1–2 frases.
+- As respostas do E1 são mais curtas, e 10 delas ficaram cortadas mesmo com 2.048 tokens.
+
+### 13.4 Paráfrases (P0.3)
+
+- 332 perguntas do probe reescritas. E1 − base: original +0,122 [0,090, 0,155]; reescrita +0,099 [0,071, 0,128];
+  transferência 0,815.
+- O E1 cai 0,030 [−0,054, −0,006] com a reescrita; a base não cai.
+- **Evidência favorável de generalização, não prova de conhecimento independente:** a mesma família de modelo
+  reescreveu as perguntas e julgou as respostas.
+
+### 13.5 Roteadores
+
+- **r1 (palavra-chave):** reprovado. No probe test, roteado − E1 = −0,085 [−0,114, −0,057]; só 23% das perguntas
+  enoquianas do probe são reconhecidas.
+- **r2 (embedding + regressão logística):**
+  - Ajustado só no dev (v3 dev 300 + probe dev 340); limiar 0,35 escolhido no dev pela média de J; congelado antes de
+    ler qualquer teste.
+  - Virou um roteador **"E1 por padrão"**, não de domínio: manda 74% do v3 test ao E1, e acerta o domínio de 0,19 a
+    0,45 fora do enoquiano.
+  - roteado − E1 sempre = +0,003 [−0,009, 0,015]: não acrescenta nada.
+  - Vazamento roteado − base = +0,072 [0,054, 0,091]. No v2, roteado − base = −0,037 [−0,094, 0,020].
+  - **Gate da decisão 18:11:18Z reprovado.**
+  - Causa provável: o objetivo do dev olhou só J e ignorou vazamento e atribuição.
+- Requisito cumprido: nenhum rótulo de teste foi usado para construir ou ajustar o roteador.
+
+### 13.6 Revisão humana
+
+- **Ainda não existe.** As 23 revisões anteriores foram feitas por modelo (Claude): 18 inserções, todas também
+  afirmações falsas, e 5 menções legítimas.
+- Planilha cega para o dono, com 40 casos de vazamento do v3 test (amostra com seed 42):
+  `11_EVALUATION/P0/v3_eval/review_sheet.csv`; a chave fica separada.
+- Limitação: ~95% dos casos vêm do E1 (cerca de 93 contra 4 da base), então o cegamento é só nominal.
+- O contador `total_hits_test` mostrava o tamanho da amostra (40), não o total; corrigido no código.
+
+### 13.7 O que NÃO pode ser afirmado
+
+- "O E1 melhora o conhecimento do domínio."
+- "O E1 alucina menos."
+- "O roteador funciona" ou "é um roteador de domínio".
+- "Não houve ganho enoquiano."
+- "O v3 está descontaminado."
+- "As paráfrases provam conhecimento."
+- "O vazamento foi revisado por humanos."
+- Qualquer número do v3 como resultado de gate.

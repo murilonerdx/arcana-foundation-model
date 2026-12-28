@@ -1,0 +1,24 @@
+{"_source": "Transcribed from HF 11_EVALUATION/P0/v3_eval/{router_report,manifest_summary,contam_report}.json, run 2026-12-28 18:50-19:09Z. Full files (incl. per-item manifest manifest_items.jsonl and leaked ids) stay in the private HF repo.",
+ "manifest": {"n_items": 1300, "by_split": {"dev": 300, "test": 1000}, "docs_per_split": {"dev": 181, "test": 582}, "doc_overlap_dev_test": 0,
+  "by_split_domain": {"dev": {"enochiano": 44, "liber_loagaeth": 6, "cabala": 34, "golden_dawn": 9, "grimorios": 36, "hermetismo": 33, "alquimia": 21, "teurgia": 17, "hekate": 4, "taro": 25, "astrologia_magia_natural": 16, "ocultismo_moderno": 33, "metodo": 22},
+                      "test": {"enochiano": 132, "liber_loagaeth": 19, "cabala": 106, "golden_dawn": 20, "grimorios": 115, "hermetismo": 101, "alquimia": 107, "teurgia": 69, "hekate": 16, "taro": 81, "astrologia_magia_natural": 73, "ocultismo_moderno": 104, "metodo": 57}},
+  "by_split_type": {"dev": {"knowledge": 168, "comparison": 36, "method": 28, "trap": 21, "uncertainty": 22, "general": 25}, "test": {"knowledge": 523, "comparison": 118, "method": 124, "trap": 91, "uncertainty": 64, "general": 80}},
+  "by_split_format": {"dev": {"mcq": 88, "short": 169, "tf": 21, "uncertainty": 22}, "test": {"short": 541, "mcq": 304, "tf": 91, "uncertainty": 64}},
+  "generator": "Mistral-Small-3.2-24B fp8 teacher via src/arcana/benchv3.py from RAG chunks (arcana-rag-index 12_RAG/chunks.jsonl); split by document; status DRAFT (owner review-export/import not done)"},
+ "contamination": {
+  "method": "src/arcana/decontam.run: 8-gram (coverage 0.5) + LCS (>=12 tokens, 0.8) count as leaks; embedding e5-small >=0.9 reported as candidates only",
+  "e1_train_vs_v3": {"train_records": 10223, "dev_leaked_items": 2, "test_leaked_items": 3, "embed_candidate_records": {"dev": 432, "test": 2590}},
+  "v3_dev_vs_v3_test": {"test_leaked_items": 10, "embed_candidate_records": 111},
+  "v3_vs_bench_v2_and_probe": {"leaked_items": {"bench_v2": 0, "probe_dev": 0, "probe_test": 0}, "embed_candidate_records": {"bench_v2": 21, "probe_dev": 31, "probe_test": 24}},
+  "leaked_ids_total_excluded_in_ALL_CLEAN": 15,
+  "note": "embedding candidates not reviewed; e5-small at 0.9 flags topical similarity, so these counts are an upper bound, not leaks"},
+ "router": {
+  "design": "e5-small question embedding + LogisticRegression(C=1, balanced) for P(Enochian); fit on v3 dev (300) + probe dev (340, all Enochian); threshold by routed J on v3 dev; frozen before any test read (coef sha 52f9240c949fda5b)",
+  "threshold": 0.35,
+  "v3_test": {"n": 1000, "share_routed_to_e1": 0.743, "J": {"base": 0.368, "e1": 0.4015, "routed": 0.4045}, "routed_minus_base": [0.0365, [0.0165, 0.056]], "routed_minus_e1": [0.003, [-0.0085, 0.015]], "bleed_routed_minus_base": [0.0719, [0.0542, 0.0908]],
+              "router_accuracy_by_domain": {"alquimia": 0.28, "astrologia_magia_natural": 0.274, "cabala": 0.321, "enochiano": 0.841, "golden_dawn": 0.45, "grimorios": 0.235, "hekate": 0.0, "hermetismo": 0.267, "liber_loagaeth": 0.895, "metodo": 0.333, "ocultismo_moderno": 0.192, "taro": 0.346, "teurgia": 0.29}},
+  "probe_test": {"n": 334, "share_routed_to_e1": 1.0, "J": {"base": 0.3713, "e1": 0.494, "routed": 0.494}, "routed_minus_e1": [0.0, [0.0, 0.0]]},
+  "bench_v2": {"n": 149, "share_routed_to_e1": 0.8993, "J": {"base": 0.5503, "e1": 0.4933, "routed": 0.5134}, "routed_minus_base": [-0.0369, [-0.094, 0.0201]]},
+  "gate_decision_18_11_18": {"bench_J_lower_gt_-0.05": false, "probe_J_vs_e1_lower_gt_-0.05": true, "v3_bleed_upper_lt_0.05": false, "pass": false}},
+ "human_review": {"sheet": "HF 11_EVALUATION/P0/v3_eval/review_sheet.csv (40 blinded v3-test bleed hits, sampled seed 42; key in review_key.json)", "status": "PENDING owner review - no human labels exist yet"}
+}

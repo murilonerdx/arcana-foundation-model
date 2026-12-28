@@ -353,6 +353,7 @@ def cmd_review(a) -> int:
                 hits.append((m, r, it))
     rnd = random.Random(42)
     rnd.shuffle(hits)
+    n_total = len(hits)
     hits = hits[:a.n]
     key, rows = {}, []
     for k, (m, r, it) in enumerate(hits):
@@ -366,7 +367,7 @@ def cmd_review(a) -> int:
         w.writeheader()
         w.writerows(rows)
     (out / "review_key.json").write_text(json.dumps(key, indent=1), encoding="utf-8")
-    print(f"P0E_REVIEW sheet={len(rows)} total_hits_test={len(hits)}", flush=True)
+    print(f"P0E_REVIEW sheet={len(rows)} total_hits_test={n_total}", flush=True)
     return 0
 
 
