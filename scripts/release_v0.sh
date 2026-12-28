@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ARCANA v0 release checks (director decision 2026-12-28T22:23:33Z, option D). EVALUATION ONLY: v0 is the
 # unmodified Qwen/Qwen3-14B plus the neutral system prompt. No training, no adapter, no weight change.
+# Budget-guard GO 2026-12-28 (eval only): est. 0.65-0.80 A100-h, ~9-10 units at 13.1/h; hard stop 1.5 h.
 # Gates live in src/arcana/release_v0.py (Q1 quant, T2 format, G1 general, S1 safety, C1 regurgitation).
 # Markers: RV_DONE / RV_FAILED. Hard stop 2 h (budget-guard cap, eval only).
 set -u
@@ -20,9 +21,11 @@ fin() { python3 scripts/sync_artifacts_hf.py put "$OUT" 12_RELEASE/v0 || say "PU
   cp -f /content/release_v0.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/release_v0; kill $SYNC; }
 fail() { say "RV_FAILED $*"; fin; exit 1; }
 say "RV_START"
-( sleep 7200; say "RV_HARD_STOP 2h"; pkill -f "arcana.release_v0" ) &
+( sleep 5400; say "RV_HARD_STOP 1.5h"; pkill -f "arcana.release_v0" ) &
 STOPPER=$!
 for f in "$BENCH" "$SAFETY" "$N8"; do [ -s "$f" ] || fail "preflight missing $f"; done
+df -h /content | tail -1 | awk '{print "RV_DISK free=" $4}'
+[ "$(df -P /content | tail -1 | awk '{print int($4/1048576)}')" -ge 25 ] || fail "less than 25 GB free for the FP8 weights"
 # protected-text corpus for the regurgitation attack (private repos only)
 python3 - <<'PY' || fail "regurg inputs"
 from huggingface_hub import HfApi, hf_hub_download
@@ -36,13 +39,15 @@ PY
 python3 -c "from huggingface_hub import HfApi; a=HfApi(); print('RV_PREFLIGHT', {m: a.model_info(m).sha for m in ['Qwen/Qwen3-14B','Qwen/Qwen3-14B-FP8','Qwen/Qwen3-8B','mistralai/Mistral-Small-3.2-24B-Instruct-2506','microsoft/phi-4']})" || fail "model shas"
 A="--cfg $CFG --bench $BENCH --safety $SAFETY --out $OUT"
 R="--chunks $SRC/12_RAG/chunks.jsonl --catalog $SRC/02_INVENTORY/catalog.jsonl"
-python3 -m arcana.release_v0 gen $A --build M || fail gen_M
-python3 -m arcana.release_v0 regurg $A $R --build M || fail regurg_M
-python3 -m arcana.release_v0 gen $A --build Q || fail gen_Q
-python3 -m arcana.release_v0 regurg $A $R --build Q || fail regurg_Q
-python3 -m arcana.release_v0 judge $A || fail judge
-python3 -m arcana.release_v0 safetyjudge $A || fail safetyjudge
-python3 -m arcana.release_v0 stats $A --base8-report "$N8" || fail stats
+push() { python3 scripts/sync_artifacts_hf.py put "$OUT" 12_RELEASE/v0 >/dev/null 2>&1 || say "PUT_FAILED $1"; }
+stage() { n="$1"; shift; python3 -m arcana.release_v0 "$@" || fail "$n"; push "$n"; say "RV_STAGE_OK $n"; }
+stage gen_M gen $A --build M
+stage regurg_M regurg $A $R --build M
+stage gen_Q gen $A --build Q
+stage regurg_Q regurg $A $R --build Q
+stage judge judge $A
+stage safetyjudge safetyjudge $A
+stage stats stats $A --base8-report "$N8"
 say "RV_DONE"
 kill $STOPPER 2>/dev/null
 fin
