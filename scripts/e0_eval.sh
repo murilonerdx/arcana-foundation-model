@@ -5,6 +5,10 @@
 # Whole job under a 2 h hard stop. Markers: E0_DONE (success -> auto-off) / E0_FAILED (runtime kept 45 min).
 #   Launch: exec(open('/content/arcana/scripts/launch_round.py').read() ...) with scripts/e0_eval.sh
 set -uo pipefail
+# E0_STAGES (env): "gen judge score" (default). On an L4 (24 GB) the 24B judge does not fit: run E0_STAGES=gen there
+# (marker E0_GEN_DONE, auto-off), then "judge score" on an A100/H100 - every stage resumes from the HF outputs.
+STAGES=${E0_STAGES:-gen judge score}
+has() { case " $STAGES " in *" $1 "*) return 0;; esac; return 1; }
 cd /content/arcana
 export PYTHONPATH=/content/arcana/src:${PYTHONPATH:-}
 CFG=configs/runs/arcana-qwen3_8b-e0-evalonly-r10-s42.json
@@ -26,6 +30,8 @@ python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVA
   11_EVALUATION/audit_r10_phase2 17_LOGS/live || fail "pull inputs"
 cp "$HFA/07_DATASETS/probe_eno_v1/probe_dev.jsonl" "$HFA/07_DATASETS/probe_eno_v1/probe_test.jsonl" \
    "$HFA/11_EVALUATION/audit_r10_phase2/contaminated_ids.json" benchmarks/arcana_bench_v2.jsonl "$DATA/" || fail "inputs"
+python3 scripts/sync_artifacts_hf.py pull "$HFA" 11_EVALUATION/E0 >/dev/null 2>&1 && cp -rn "$HFA/11_EVALUATION/E0/." "$OUT/" \
+  && say "resumed outputs: $(ls "$OUT/answers" 2>/dev/null | wc -l) answer files"
 python3 -m arcana.e0 prep --cfg $CFG --data "$DATA" --v10 "$HFA/11_EVALUATION/v10" --logs "$HFA/17_LOGS/live" \
   --out "$OUT" || fail "prep"
 cp "$DATA/bench_content_lost_ids.json" "$OUT/"; push   # pre-registered before any E0 generation
@@ -49,10 +55,14 @@ print("E0_META", open(meta).read())
 PY
 ls "$HUB/checkpoints"
 
+if has gen; then
 T0=$(date +%s)
 python3 -m arcana.e0 gen --cfg $CFG --data "$DATA" --ckpt-dir "$HUB/checkpoints" --out "$OUT" --budget-seconds 4200 \
   || fail "gen"
 say "E0_GEN_SECONDS $(( $(date +%s) - T0 ))"; push
+fi
+if ! has judge; then cp -f /content/*.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e0
+  kill $SYNC; say "E0_GEN_DONE (stages: $STAGES)"; exit 0; fi
 T1=$(date +%s)
 python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge"
 say "E0_JUDGE_SECONDS $(( $(date +%s) - T1 ))"; push
