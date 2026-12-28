@@ -1,0 +1,8 @@
+{"_source": "Colab /content/p0_para/paraprobe_report.json, transcribed verbatim from terminal 2026-12-28T18:26Z (also uploaded to HF 11_EVALUATION/P0/paraprobe at session end). Paraphrases by Mistral-Small-3.2-24B; 332/334 valid (1 empty, 1 answer_leak dropped). Judge = E0 judge, P1, std system prompt.",
+ "n_items": 332, "transfer": 0.815,
+ "means": {"base_orig": 0.372, "arm_orig": 0.494, "base_para": 0.3645, "arm_para": 0.4639},
+ "orig_arm_minus_base": {"n": 332, "mean": 0.122, "ci95": [0.0904, 0.1551]},
+ "para_arm_minus_base": {"n": 332, "mean": 0.0994, "ci95": [0.0708, 0.128]},
+ "arm_para_minus_orig": {"n": 332, "mean": -0.0301, "ci95": [-0.0542, -0.006]},
+ "base_para_minus_orig": {"n": 332, "mean": -0.0075, "ci95": [-0.0331, 0.0181]},
+ "prefixed_reading": "transfer >= 0.5 and paraphrase CI lower > 0: E1 probe gain is NOT mostly tied to wording; a small wording-specific part exists (arm drops 0.030 on paraphrases, CI excludes 0; base does not)."}
