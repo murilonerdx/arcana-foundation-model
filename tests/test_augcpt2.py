@@ -342,3 +342,68 @@ def test_pilot_then_full_build(corpus, tmp_path):
     assert man["records_per_category"] and man["total_tokens_est"] > 0
     with pytest.raises(SystemExit):  # never overwrite a built dataset
         k2.run(_args(corpus, out, "--replay-cpt", str(corpus["tmp"] / "cpt_v3")), backend=fake)
+
+
+# ---------------------------------------------------------------- chat Q&A + probe hold-out (round 10)
+_QA = [
+    {"pergunta": "Quantos raios tem o selo de Quenmar e quem o guarda?",
+     "resposta": "Quenmar é um selo com 12 raios, e quem cuida dele é a ordem XIV, segundo a tradição do rito."},
+    {"pergunta": "Em que rito Azoth e Thalvor surgem lado a lado?",
+     "resposta": "Thalvor e Azoth surgem lado a lado quando se trata do rito das 7 portas, onde agem juntos."},
+    {"pergunta": "Quando o selo de Quenmar recebeu o seu traçado?",
+     "resposta": "Foi em 1610 que o selo de Quenmar recebeu o seu traçado, com os seus 12 raios bem marcados."},
+    {"pergunta": "Que ordem é responsável por guardar o selo de Quenmar?",
+     "resposta": "A ordem XIV tem a função de guardar o selo de Quenmar, aquele que tem 12 raios no seu desenho."},
+]
+
+
+def test_probe_keywords_come_from_answer_and_source():
+    kw = k2.probe_keywords(_QA[0]["resposta"], CHUNK)
+    flat = [g[0] for g in kw]
+    assert "quenmar" in flat and all(len(w) >= 5 for w in flat) and len(flat) <= 4
+    assert "tradição" not in flat  # not in the source chunk
+
+
+def test_probe_index_is_deterministic():
+    assert k2.probe_index("abc", 4) == k2.probe_index("abc", 4)
+    assert 0 <= k2.probe_index("abc", 4) < 4
+
+
+def test_filter_chunk_holds_out_one_pair_and_emits_chat_records():
+    c = {"text": CHUNK, "doc_id": "d1", "page": 1, "_stratum": "ENOCHIANO"}
+    entry = {"status": "ok", "data": {"qa": [dict(x) for x in _QA]}}
+    probe = []
+    recs, why, _ = k2.filter_chunk(c, entry, "PD", set(), chat=True, probe=probe)
+    assert len(probe) + why["probe_candidate_rejected"] == 1
+    held_q = {p["question"] for p in probe}
+    chat = [r for r in recs if r["kind"] == "chat_qa"]
+    for r in chat:
+        assert [m["role"] for m in r["messages"]] == ["user", "assistant"]
+        assert r["messages"][0]["content"] not in held_q
+    assert not any(q in r.get("text", "") for q in held_q for r in recs)
+    for p in probe:
+        assert p["format"] == "short" and len(p["keywords"]) >= 2 and p["gold"]
+
+
+def test_rec_text_handles_chat_records():
+    assert k2.rec_text({"text": "abc"}) == "abc"
+    assert k2.rec_text({"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}) == "q\na"
+
+
+def test_full_build_with_chat_probe_and_category_filter(corpus, tmp_path):
+    out = tmp_path / "probe_eno"
+    a = _args(corpus, out, "--replay-cpt", str(corpus["tmp"] / "cpt_v3"), "--chat-qa", "--probe",
+              "--categories", "ENOCHIANO")
+    assert k2.run(a, backend=FakeTeacher()) == 0
+    recs = [json.loads(ln) for ln in (out / "train.jsonl").open(encoding="utf-8")]
+    syn = [r for r in recs if r["kind"] not in ("replay_cpt_v3",)]
+    assert all(r["src"].startswith("cid:") for r in syn)
+    eno = {f"cid:{chunk_id(c)}" for c in corpus["chunks"] if "ENOCHIANO" in c["categories"]}
+    assert {r["src"] for r in syn} <= eno  # category filter: only Enochian chunks
+    chat = [r for r in recs if "messages" in r]
+    assert chat and all(r["kind"] == "chat_qa" and set(r) == {"messages", "src", "kind"} for r in chat)
+    assert all(set(r) == {"text", "src", "kind"} for r in recs if "messages" not in r)
+    probe = [json.loads(ln) for f in ("probe_dev.jsonl", "probe_test.jsonl")
+             for ln in (out / f).open(encoding="utf-8")]
+    train_blob = "\n".join(k2.rec_text(r) for r in recs)
+    assert all(p["question"] not in train_blob for p in probe)

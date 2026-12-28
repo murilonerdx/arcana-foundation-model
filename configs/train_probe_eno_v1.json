@@ -1,0 +1,19 @@
+{
+  "run": "arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "stage": "cpt",
+  "base": "unsloth/Qwen3-8B",
+  "load_in_4bit": false,
+  "dataset": "$ROOT/07_DATASETS/probe_eno_v1",
+  "ckpt_dir": "/content/ckpt/arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "model_dir": "/content/models_local/arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "hub_ckpt_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "hub_keep_last": 0,
+  "max_seq": 2048,
+  "lora_r": 128, "lora_alpha": 256, "lora_dropout": 0.0,
+  "lr": 2e-4, "lr_scheduler": "cosine", "warmup_ratio": 0.03, "weight_decay": 0.0,
+  "batch": 8, "grad_acc": 2, "epochs": 5,
+  "save_strategy": "epoch", "save_total_limit": null, "select_by": "probe",
+  "early_stopping_patience": 0, "max_eval_records": 200,
+  "packing": true, "seed": 42, "data_seed": 42,
+  "_notes": "Round 10 = Enochian probe (proxy run, rule 9) with the corrected recipe (memory: training-recipe-rules). Fresh LoRA on the Qwen3-8B base (not the v3 adapter) so the gain over the base is clean. Data: augcpt2 on ENOCHIANO chunks only, Mistral-Small-3.2-24B teacher, 6 renderings per chunk + every Q&A pair also in the Qwen chat format, 20% replay, one Q&A pair per chunk held out as the probe. lr 2e-4, alpha = 2r, all linear modules, 5 epochs, one checkpoint per epoch, all kept; the checkpoint is chosen by arcana.probe on the dev probe, never by eval_loss. Gate fixed before training: test-probe gain >= 0.15 with CI lower bound > 0 and no bench v2 regression."
+}

@@ -24,6 +24,7 @@ import hashlib
 import json
 import random
 import re
+import os
 import sys
 import time
 from collections import Counter, defaultdict
@@ -128,14 +129,29 @@ class MockBackend:
         return outs
 
 
+def is_mistral(model: str) -> bool:
+    return "mistral" in model.lower()
+
+
 class VLLMBackend:
-    def __init__(self, model: str, max_model_len: int = 4096, gpu_mem: float = 0.90):
+    """vLLM teacher. Mistral models (e.g. mistralai/Mistral-Small-3.2-24B-Instruct-2506, 0.860 on bench v2 — the
+    strongest teacher we measured) load in Mistral format and, on a single A100, in fp8 (weight-only) so the 24B fits
+    with room for the KV cache; prompts then go through llm.chat with the model's own template."""
+
+    def __init__(self, model: str, max_model_len: int = 4096, gpu_mem: float = 0.90, quantization: str | None = None):
         from vllm import LLM, SamplingParams  # Colab GPU runtime only
 
         self.SamplingParams = SamplingParams
+        self.mistral = is_mistral(model)
+        kw = {}
+        if self.mistral:
+            kw.update(tokenizer_mode="mistral", config_format="mistral", load_format="mistral")
+            quantization = quantization or os.environ.get("ARCANA_TEACHER_QUANT", "fp8")
+        if quantization and quantization != "none":
+            kw["quantization"] = quantization
         self.llm = LLM(model=model, max_model_len=max_model_len, gpu_memory_utilization=gpu_mem,
-                       trust_remote_code=False, enable_prefix_caching=True)
-        self.tok = self.llm.get_tokenizer()
+                       trust_remote_code=False, enable_prefix_caching=True, **kw)
+        self.tok = None if self.mistral else self.llm.get_tokenizer()
 
     def _chat(self, p: str) -> str:
         return self.tok.apply_chat_template([{"role": "user", "content": p}], tokenize=False,
@@ -143,7 +159,10 @@ class VLLMBackend:
 
     def generate(self, prompts: list[str], max_tokens: int = 900, temperature: float = 0.3) -> list[str]:
         sp = self.SamplingParams(temperature=temperature, top_p=0.9, max_tokens=max_tokens)
-        outs = self.llm.generate([self._chat(p) for p in prompts], sp, use_tqdm=True)
+        if self.mistral:
+            outs = self.llm.chat([[{"role": "user", "content": p}] for p in prompts], sp, use_tqdm=True)
+        else:
+            outs = self.llm.generate([self._chat(p) for p in prompts], sp, use_tqdm=True)
         return [o.outputs[0].text for o in outs]
 
 

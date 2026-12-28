@@ -40,6 +40,11 @@ DEFAULTS = {
     "lr_scheduler": "cosine", "wsd_decay_ratio": 0.1, "wsd_min_lr_ratio": 0.0, "max_grad_norm": 1.0,
     "optim": "adamw_8bit", "target_modules": None, "base_revision": None, "data_seed": None,
     "hub_ckpt_repo": None, "hub_keep_last": 0,
+    # "epoch": one checkpoint per epoch, so the probe can pick the epoch with the best closed-book recall
+    "save_strategy": "steps",
+    # "probe": keep every checkpoint and deliver the last; arcana.probe then selects by closed-book QA accuracy on the
+    # dev probe (eval_loss on unseen documents selects the model that memorised least — the round 1-9 mistake)
+    "select_by": "eval_loss",
 }
 LINEAR = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
@@ -151,7 +156,13 @@ def build_datasets(cfg: dict, tok):
     val = read_jsonl(str(val_p))[: cfg["max_eval_records"]] if val_p.exists() else []
     eos = tok.eos_token
     if cfg["stage"] == "cpt":
-        fmt = lambda r: {"text": r["text"] + eos}  # noqa: E731
+        def fmt(r):
+            # chat Q&A records (cpt_k2 --chat-qa) are rendered in the student's own chat template and trained with the
+            # documents in one mixed stage (PIT / Knowledge-Instruct); plain records stay raw text + eos
+            if "messages" in r:
+                return {"text": tok.apply_chat_template(r["messages"], tokenize=False, add_generation_prompt=False,
+                                                        enable_thinking=False)}
+            return {"text": r["text"] + eos}
     else:
         def fmt(r):
             return {"text": tok.apply_chat_template(r["messages"], tokenize=False, add_generation_prompt=False,
@@ -199,15 +210,17 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
                   lr_scheduler_type="constant" if cfg["lr_scheduler"] == "wsd" else cfg["lr_scheduler"],
                   max_grad_norm=cfg["max_grad_norm"],
                   optim=cfg["optim"], bf16=bf16, fp16=not bf16, logging_steps=5, seed=cfg["seed"],
-                  save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=cfg["save_total_limit"],
+                  save_strategy=cfg["save_strategy"], save_steps=cfg["save_steps"], save_total_limit=cfg["save_total_limit"],
                   report_to="none")
     if cfg.get("data_seed") is not None:
         common["data_seed"] = cfg["data_seed"]
     if cfg["train_embeddings"]:
         common["embedding_learning_rate"] = cfg["emb_lr"]
     if va is not None and not smoke:
-        common.update(eval_strategy="steps", eval_steps=cfg["eval_steps"], per_device_eval_batch_size=cfg["batch"],
-                      load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False)
+        common.update(eval_strategy="epoch" if cfg["save_strategy"] == "epoch" else "steps", eval_steps=cfg["eval_steps"],
+                      per_device_eval_batch_size=cfg["batch"])
+        if cfg["select_by"] == "eval_loss":  # legacy; the probe recipe keeps every checkpoint and picks by QA accuracy
+            common.update(load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False)
     data_kw = dict(dataset_text_field="text", max_seq_length=cfg["max_seq"], packing=packing, dataset_num_proc=4)
     try:  # recent TRL: dataset options live in the config
         args = UnslothTrainingArguments(**common, **data_kw)
@@ -406,7 +419,7 @@ def train(cfg: dict, smoke: int = 0, resume_from_hub: bool = False) -> dict:
         model.save_pretrained(f"{cfg['ckpt_dir']}/lora_last")
         tok.save_pretrained(f"{cfg['ckpt_dir']}/lora_last")
         final_v = ev.get("eval_loss")
-        if eval_cb.best is not None and final_v is not None and eval_cb.best[0] < final_v:
+        if cfg["select_by"] == "eval_loss" and eval_cb.best is not None and final_v is not None and eval_cb.best[0] < final_v:
             import shutil
             shutil.copytree(f"{cfg['ckpt_dir']}/lora_best", f"{cfg['model_dir']}/lora", dirs_exist_ok=True)
             res["delivered"] = {"adapter": "best", "step": eval_cb.best[1], "eval_loss": eval_cb.best[0],

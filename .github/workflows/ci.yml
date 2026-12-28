@@ -33,10 +33,12 @@ jobs:
           src/arcana/ledger.py
           src/arcana/preflight.py
           src/arcana/runcfg.py
+          src/arcana/probe.py
           tests/test_stats.py
           tests/test_decontam.py
           tests/test_augcpt2.py
           tests/test_benchv3.py
+          tests/test_probe.py
       - name: Byte-compile all sources
         run: python -m compileall -q src tests scripts
       - name: Pytest

@@ -186,6 +186,13 @@ def sentences(t: str) -> list[str]:
     return [s.strip() for s in _SENT.split(t or "") if s and s.strip()]
 
 
+def rec_text(r: dict) -> str:
+    """Text of a record for size accounting: plain text, or the joined turns of a chat record."""
+    if "messages" in r:
+        return "\n".join(m.get("content", "") for m in r["messages"])
+    return r.get("text", "")
+
+
 def est_tokens(chars: int) -> int:
     return round(chars / CHARS_PER_TOKEN)
 
@@ -720,9 +727,36 @@ def generate(sel: list[dict], cache: dict, cache_p: Path, kinds: tuple[str, ...]
 
 
 # ---------------------------------------------------------------- filtering and mixing
+def probe_index(cid: str, n: int) -> int:
+    """Deterministic choice of the Q&A pair held out from training for the probe (same chunk -> same pair)."""
+    return int(hashlib.sha256(f"probe:{cid}".encode()).hexdigest(), 16) % n
+
+
+def probe_keywords(answer: str, chunk_text: str, k: int = 4) -> list[list[str]]:
+    """Up to k key terms of the gold answer that also occur in the source chunk (content words, longest first):
+    the closed-book probe scores an answer by how many of them it recalls."""
+    src = {w.lower() for w in words(chunk_text)}
+    seen, out = set(), []
+    for w in sorted(words(answer), key=len, reverse=True):
+        lw = w.lower()
+        if len(lw) < 5 or lw in COMMON or lw in seen or lw not in src:
+            continue
+        seen.add(lw)
+        out.append([lw])
+        if len(out) == k:
+            break
+    return out
+
+
 def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str], nli=None,
-                 review: bool = False) -> tuple[list[dict], Counter, list[dict]]:
-    """Cached teacher output for one chunk -> kept records, drop reasons, per-rendering decisions (pilot review)."""
+                 review: bool = False, chat: bool = False,
+                 probe: list | None = None) -> tuple[list[dict], Counter, list[dict]]:
+    """Cached teacher output for one chunk -> kept records, drop reasons, per-rendering decisions (pilot review).
+
+    chat=True also emits every kept Q&A pair as a chat record ({"messages": [user, assistant]}): facts in the
+    student's own chat format (Knowledge-Instruct, Ovadia et al. 2025: 8B instruct closed-book 4.2 -> 81.8).
+    probe (a list) receives ONE Q&A pair per chunk that is removed from all training records: a paraphrased
+    question about a fact the model is trained on through the other renderings, used to select the checkpoint."""
     why, recs, decisions = Counter(), [], []
     if entry is None:
         why["not_generated"] += 1
@@ -732,7 +766,20 @@ def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str],
         return recs, why, decisions
     g = Ground(c["text"], alias_tokens)
     cid = chunk_id(c)
-    for kind, payload in entry["data"].items():
+    data = dict(entry["data"])
+    if probe is not None and isinstance(data.get("qa"), list) and len(data["qa"]) >= 3:
+        qa = list(data["qa"])
+        held = qa.pop(probe_index(cid, len(qa)))
+        r = ground_rendering("qa", [held], g, nli=nli, chunk_text=c["text"])
+        kw = probe_keywords(held.get("resposta", ""), c["text"])
+        if r["reason"] is None and not r["dropped"] and len(kw) >= 2:
+            probe.append({"id": f"probe-{cid}", "src": f"cid:{cid}", "question": held["pergunta"],
+                          "gold": held["resposta"], "keywords": kw, "forbidden": [], "forbidden_global": False,
+                          "category": c.get("_stratum", ""), "type": "knowledge", "format": "short"})
+            data["qa"] = qa
+        else:
+            why["probe_candidate_rejected"] += 1
+    for kind, payload in data.items():
         r = ground_rendering(kind, payload, g, nli=nli, chunk_text=c["text"])
         dec = {"kind": kind, "units": r["units"], "dropped": [(t[:200], why_) for t, why_ in r["dropped"]]}
         why["units_dropped"] += len(r["dropped"])
@@ -753,6 +800,14 @@ def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str],
             why[f"rendering_{reason}"] += 1
             continue
         recs.append({"text": text, "src": f"cid:{cid}", "kind": kind})
+        if chat and kind == "qa":
+            for u in _units("qa", payload)[0]:
+                q, _, ans = u["text"].partition("\nResposta: ")
+                q = q.removeprefix("Pergunta: ").strip()
+                if q and ans.strip() and u["text"] in text:  # only pairs that survived the grounding filter
+                    recs.append({"messages": [{"role": "user", "content": q},
+                                              {"role": "assistant", "content": ans.strip()}],
+                                 "src": f"cid:{cid}", "kind": "chat_qa"})
     return recs, why, decisions
 
 
@@ -850,6 +905,11 @@ def run(a, backend=None) -> int:
     tiers = {chunk_id(c): tier_of(c, catalog, year) for c in ok}
     ok, drop_dup = dedupe(ok, blockers, tiers, a.dedup_threshold)
     drop_sel.update(drop_dup)
+    if a.categories:
+        want = {norm_cat(x.strip()) for x in a.categories.split(",") if x.strip()}
+        before = len(ok)
+        ok = [c for c in ok if want & {norm_cat(x) for x in (c.get("categories") or [])}]
+        drop_sel["category_filter"] += before - len(ok)
     per_chunk = a.est_out_tokens or sum(EST_TOKENS[k] for k in kinds)
     n_target = math.ceil(a.target_tokens / max(1.0, per_chunk * a.est_keep))
     sel, sel_info = stratify(ok, n_target, a.cat_cap, a.per_doc_min, a.per_doc_frac, a.seed)
@@ -871,9 +931,11 @@ def run(a, backend=None) -> int:
     nli = NLIFilter(a.nli_model) if a.nli_model else None
 
     drops, recs, review = Counter(), [], []
+    probe = [] if a.probe else None
     for c in sel:
         cid, tier = chunk_id(c), tiers[chunk_id(c)]
-        kept, why, decisions = filter_chunk(c, cache.get(cid), tier, alias_tokens, nli=nli, review=bool(a.pilot))
+        kept, why, decisions = filter_chunk(c, cache.get(cid), tier, alias_tokens, nli=nli, review=bool(a.pilot),
+                                            chat=a.chat_qa, probe=probe)
         for r in kept:
             r["_cat"], r["_tier"] = c["_stratum"], tier
         drops.update(why)
@@ -885,6 +947,9 @@ def run(a, backend=None) -> int:
 
     nd, syn = NearDup(threshold=a.dedup_threshold), []
     for i, r in enumerate(recs):
+        if "messages" in r:  # chat Q&A: deduped with their text rendering already
+            syn.append(r)
+            continue
         sig = nd.signature(r["text"])
         if nd.match(sig) is not None:
             drops["near_dup_rendering"] += 1
@@ -897,11 +962,20 @@ def run(a, backend=None) -> int:
                 syn.append({"text": c["text"], "src": f"cid:{chunk_id(c)}", "kind": "source_pd",
                             "_cat": c["_stratum"], "_tier": "PD"})
 
+    if probe is not None:
+        rp = random.Random(a.seed)
+        rp.shuffle(probe)
+        half = len(probe) // 2
+        for name, rows in (("probe_dev.jsonl", probe[:half]), ("probe_test.jsonl", probe[half:])):
+            with (out / name).open("w", encoding="utf-8") as f:
+                for row in rows:
+                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print(f"CPT_K2_PROBE dev={half} test={len(probe) - half}", flush=True)
     measured = {"teacher_prompts": gen["prompts"], "teacher_seconds": round(gen["seconds"], 1),
                 "teacher_out_chars": gen["out_chars"], "teacher_out_tokens_est": est_tokens(gen["out_chars"]),
                 "teacher_out_tokens_per_s_est": round(est_tokens(gen["out_chars"]) / gen["seconds"], 1)
                 if gen["seconds"] else None,
-                "kept_tokens_per_chunk_est": round(est_tokens(sum(len(r["text"]) for r in recs)) / max(1, len(sel)), 1)}
+                "kept_tokens_per_chunk_est": round(est_tokens(sum(len(rec_text(r)) for r in recs)) / max(1, len(sel)), 1)}
     if a.pilot:
         write_review(out, review)
         man = {"mode": "pilot", "chunks": len(sel), "kept_renderings": dict(Counter(r["kind"] for r in syn)),
@@ -913,7 +987,7 @@ def run(a, backend=None) -> int:
         return 0
 
     rnd = random.Random(a.data_seed)
-    syn_chars = sum(len(r["text"]) for r in syn)
+    syn_chars = sum(len(rec_text(r)) for r in syn)
     replay_rows, why_rep = read_replay(a.replay_cpt, heldout, rnd)
     drops.update(why_rep)
     target, got, replay = int(syn_chars * a.replay_share / (1 - a.replay_share)) if a.replay_share < 1 else 0, 0, []
@@ -926,13 +1000,14 @@ def run(a, backend=None) -> int:
     rnd.shuffle(docs)
     with (out / "train.jsonl").open("w", encoding="utf-8") as f:
         for d in docs:
-            f.write(json.dumps({"text": d["text"], "src": d["src"], "kind": d["kind"]}, ensure_ascii=False) + "\n")
+            body = {"messages": d["messages"]} if "messages" in d else {"text": d["text"]}
+            f.write(json.dumps({**body, "src": d["src"], "kind": d["kind"]}, ensure_ascii=False) + "\n")
     shutil.copy(guard_path(Path(a.replay_cpt) / "val.jsonl"), out / "val.jsonl")
     chars_kind, chars_cat, recs_cat = defaultdict(int), defaultdict(int), Counter()
     for d in docs:
-        chars_kind[d["kind"]] += len(d["text"])
+        chars_kind[d["kind"]] += len(rec_text(d))
         if "_cat" in d:
-            chars_cat[d["_cat"]] += len(d["text"])
+            chars_cat[d["_cat"]] += len(rec_text(d))
             recs_cat[d["_cat"]] += 1
     total = sum(chars_kind.values())
     man = {"dataset": "cpt_k2", "prompt_version": PROMPT_VERSION, "created": _dt.datetime.now(_dt.timezone.utc)
@@ -942,7 +1017,7 @@ def run(a, backend=None) -> int:
            "records_per_category": dict(recs_cat), "chars_per_category": dict(chars_cat),
            "tiers": dict(Counter(d["_tier"] for d in docs if "_tier" in d)),
            "total_chars": total, "total_tokens_est": est_tokens(total), "chars_per_token": CHARS_PER_TOKEN,
-           "replay_share_actual": round(sum(len(r["text"]) for r in replay) / total, 4) if total else 0.0,
+           "replay_share_actual": round(sum(len(rec_text(r)) for r in replay) / total, 4) if total else 0.0,
            "drop_reasons": dict(drops), "measured": measured, "plan": plan,
            "heldout": {"docs": len(heldout), "source": heldout_src},
            "val": "copied unchanged from " + str(a.replay_cpt), "args": vars(a), "private": True}
@@ -976,7 +1051,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dedup-threshold", type=float, default=0.8)
     ap.add_argument("--est-out-tokens", type=int, default=0, help="override per-chunk output tokens (from the pilot)")
     ap.add_argument("--est-keep", type=float, default=0.7, help="expected kept share of generated tokens [policy]")
-    ap.add_argument("--teacher", default="Qwen/Qwen3-14B-AWQ")
+    ap.add_argument("--teacher", default="mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+                    help="strongest measured teacher (0.860 on bench v2); must be stronger than the student")
     ap.add_argument("--backend", default="auto", choices=["auto", "vllm", "hf", "mock"])
     ap.add_argument("--max-model-len", type=int, default=4096)
     ap.add_argument("--max-new-tokens", type=int, default=2600)
@@ -987,6 +1063,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--ano", type=int, default=None, help="reference year for the life+70 rule")
     ap.add_argument("--dry-run", action="store_true", help="selection + plan only; no model is loaded")
     ap.add_argument("--pilot", type=int, default=0, help="run on N chunks and write pilot_review.{jsonl,md}")
+    ap.add_argument("--categories", default="", help="only chunks of these categories (comma-separated, e.g. "
+                    "ENOCHIANO) — for a single-topic probe run")
+    ap.add_argument("--chat-qa", action="store_true", help="also emit kept Q&A pairs as chat records (messages)")
+    ap.add_argument("--probe", action="store_true", help="hold out one Q&A pair per chunk -> probe_dev/test.jsonl")
     ap.add_argument("--seed", type=int, default=41)
     ap.add_argument("--data-seed", type=int, default=42)
     return ap
