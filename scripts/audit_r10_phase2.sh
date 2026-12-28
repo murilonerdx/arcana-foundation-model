@@ -14,6 +14,8 @@ fail() { say "AUDIT2_FAILED $*"; cp -f /content/audit_r10_phase2.log "$OUT/" 2>/
 [ -e "$OUT" ] && OUT=${OUT}_$(date -u +%Y%m%d%H%M)
 mkdir -p "$OUT"
 say "AUDIT2_START out=$OUT"
+# one-time mirror of Drive-only artifacts to the private HF dataset: later jobs need no Drive consent click
+python3 scripts/sync_artifacts_hf.py push "$N" || say "SYNC_PUSH_FAILED (non-fatal for this audit)"
 python3 -m arcana.audit phase2 --eval-dir "$N/11_EVALUATION/v10" --dataset "$N/07_DATASETS/probe_eno_v1" \
   --data-audit "$N/11_EVALUATION/audit_r10/data_audit.json" --bench benchmarks/arcana_bench_v2.jsonl \
   --out "$OUT" || fail phase2
@@ -21,4 +23,5 @@ say "PRECISION_FACTS"
 for f in "$N/08_TRAINING/$RUN"/*.json; do echo "== $f"; head -c 3000 "$f"; echo; done 2>/dev/null
 grep -aihE "int8|4bit|8bit|bf16|bfloat16|load_in|Unsloth:" "$N"/17_LOGS/live/*.log 2>/dev/null | sort | uniq -c | head -30
 cp -f /content/audit_r10_phase2.log "$OUT/"
+python3 scripts/sync_artifacts_hf.py put "$OUT" "11_EVALUATION/$(basename "$OUT")" || say "SYNC_PUT_FAILED"
 say "AUDIT2_DONE out=$OUT"
