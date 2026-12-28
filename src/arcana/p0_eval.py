@@ -118,12 +118,16 @@ def cmd_contam(a) -> int:
                            if i["split"] == "dev"])
     rep_train, _ = decontam.run(a.train, [str(ev["dev"]), str(ev["test"])], embed=True, embed_remove=False)
     rep_cross, _ = decontam.run([str(devtrain)], [str(ev["test"])], embed=True, embed_remove=False)
+    alltrain = out / "_v3_as_train.jsonl"
+    write_jsonl(alltrain, [{"id": i["id"], "text": i["question"] + " " + ref_text(i)} for i in items])
+    rep_gen, _ = decontam.run([str(alltrain)], a.evals, embed=True, embed_remove=False)
 
     def slim(r):
         return {"totals": r["totals"], "eval_sets": {k: {**v, "leaked_item_ids": sorted(v["leaked_item_ids"])}
                                                      for k, v in r["eval_sets"].items()},
                 "train_files": r["train_files"], "config": r["config"]}
-    res = {"e1_train_vs_v3": slim(rep_train), "v3_dev_vs_v3_test": slim(rep_cross)}
+    res = {"e1_train_vs_v3": slim(rep_train), "v3_dev_vs_v3_test": slim(rep_cross),
+           "v3_vs_bench_v2_and_probe": slim(rep_gen)}
     (out / "contam_report.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=list),
                                             encoding="utf-8")
     print("P0E_CONTAM " + json.dumps({k: v["totals"] for k, v in res.items()}), flush=True)
@@ -360,14 +364,14 @@ def cmd_review(a) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    spec = {"manifest": (), "contam": ("train",), "gen": ("cfg", "adapter"), "judge": ("cfg",), "stats": (),
+    spec = {"manifest": (), "contam": ("train", "evals"), "gen": ("cfg", "adapter"), "judge": ("cfg",), "stats": (),
             "router": ("data", "e1b"), "review": ()}
     for name, extra in spec.items():
         p = sub.add_parser(name)
         p.add_argument("--drafts", required=True)
         p.add_argument("--out", required=True)
         for k in extra:
-            p.add_argument(f"--{k}", required=True, nargs="+" if k == "train" else None)
+            p.add_argument(f"--{k}", required=True, nargs="+" if k in ("train", "evals") else None)
         if name == "review":
             p.add_argument("--n", type=int, default=40)
     a = ap.parse_args(argv)

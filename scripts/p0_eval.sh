@@ -17,8 +17,7 @@ fin() { python3 scripts/sync_artifacts_hf.py put "$OUT" 11_EVALUATION/P0/v3_eval
   cp -f /content/p0_eval.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/p0_eval; kill $SYNC; }
 fail() { say "P0E_FAILED $*"; fin; exit 1; }
 say "P0E_START"
-for k in $(seq 1 90); do grep -aq 'P0_DONE\|P0_FAILED' /content/p0_ruler.log && break; sleep 20; done
-grep -aq 'P0_DONE' /content/p0_ruler.log || fail "P0 bench v3 drafts not done"
+[ -s "$BV/generate_manifest.json" ] || fail "bench v3 generate not finished"
 [ -s "$BV/drafts_dev.jsonl" ] && [ -s "$BV/drafts_test.jsonl" ] || fail "drafts missing"
 [ -f "$AD/adapter_config.json" ] || fail "E1 adapter missing"
 for f in $DATA/probe_dev.jsonl $DATA/probe_test.jsonl $DATA/arcana_bench_v2.jsonl $E1B/base__P1__test.jsonl \
@@ -36,7 +35,7 @@ print("P0E_TRAIN_DATA ok")
 PY
 TRAIN=$(find /content/p0e_train -name '*.jsonl' | tr '\n' ' ')
 python3 -m arcana.p0_eval manifest --drafts $BV --out $OUT || fail manifest
-python3 -m arcana.p0_eval contam --drafts $BV --out $OUT --train $TRAIN || fail contam
+python3 -m arcana.p0_eval contam --drafts $BV --out $OUT --train $TRAIN --evals $DATA/arcana_bench_v2.jsonl $DATA/probe_dev.jsonl $DATA/probe_test.jsonl || fail contam
 python3 -m arcana.p0_eval gen --drafts $BV --out $OUT --cfg $CFG --adapter $AD || fail gen
 python3 -m arcana.p0_eval judge --drafts $BV --out $OUT --cfg $CFG || fail judge
 python3 -m arcana.p0_eval stats --drafts $BV --out $OUT || fail stats

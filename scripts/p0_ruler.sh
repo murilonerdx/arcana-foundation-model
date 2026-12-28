@@ -52,9 +52,11 @@ python3 - "$BV" <<'PY' || fail "bv3 decontam"
 import glob, json, sys
 from arcana import decontam
 bv = sys.argv[1]
-tmp = f"{bv}/drafts_text_for_decontam.jsonl"
+tmp = f"{bv}/_decontam_scratch.jsonl"  # outside the drafts_* glob (bug 2026-12-28: self-read loop)
 with open(tmp, "w", encoding="utf-8") as f:
     for p in sorted(glob.glob(f"{bv}/drafts_*.jsonl")):
+        if p == tmp:
+            continue
         for i, l in enumerate(open(p, encoding="utf-8")):
             r = json.loads(l)
             t = " ".join(str(r.get(k, "")) for k in ("question", "gold", "answer", "options"))
