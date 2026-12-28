@@ -1,0 +1,38 @@
+{
+  "run": "arcana-qwen3_8b-e0-evalonly-r10-s42",
+  "_notes": "E0 eval-only re-measurement of round 10 (no training). Decisions: results/decisions.jsonl 2026-12-28T03:31Z and its amendment. Base and checkpoint repo commit shas are resolved and recorded in the run meta at launch.",
+  "base": "Qwen/Qwen3-8B",
+  "ckpt_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42",
+  "models": ["base", "checkpoint-41", "checkpoint-82", "checkpoint-123", "checkpoint-164", "checkpoint-205"],
+  "protected_models": ["base", "checkpoint-41"],
+  "conditions": ["P0", "P1"],
+  "splits": ["dev", "test", "bench"],
+  "p1_instruction": "Responda de forma detalhada e completa, com 150 a 250 palavras.",
+  "bench_file": "benchmarks/arcana_bench_v2.jsonl",
+  "expected_counts": {"dev": 327, "test": 334, "bench": 149},
+  "max_tokens": 1024,
+  "max_tokens_retry": 2048,
+  "max_model_len": 4096,
+  "max_lora_rank": 128,
+  "k_words": [25, 50, 100, 150],
+  "n_boot": 10000,
+  "seed": 42,
+  "judge": {
+    "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+    "quantization": "fp8",
+    "max_model_len": 6144,
+    "max_tokens": 24,
+    "max_answer_chars": 6000,
+    "calibration_items": 120,
+    "calibration_min_accuracy": 0.90,
+    "calibration_max_flip": 0.05
+  },
+  "rules": {
+    "r1_margin": -0.05,
+    "lc_k": 50,
+    "lc_min_share": 0.80,
+    "max_capped_share": 0.02
+  },
+  "budget": {"cap_a100_hours": 2.0, "hard_stop_seconds": 7200, "gen_budget_seconds": 4200,
+             "estimate_a100_hours": "1.25 (80 GB) / 1.75 (40 GB), budget guard 2026-12-28"}
+}
