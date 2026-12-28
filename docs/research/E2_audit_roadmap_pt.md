@@ -378,3 +378,64 @@ vazamento. Os dois não se comparam direto (itens, referências, escala e possí
 - "As paráfrases provam conhecimento."
 - "O vazamento foi revisado por humanos."
 - Qualquer número do v3 como resultado de gate.
+
+## 14. Checagens de comprimento e de juiz (2026-12-28, 19:33–19:49Z)
+
+Decisão do dono, registrada em `results/decisions.jsonl` às 19:31:22Z. Só avaliação, sobre as respostas já salvas do
+P0 no v3 test (n = 1.000, 582 documentos). Nenhum treino e nenhuma mudança no roteador.
+
+- Código: `src/arcana/p0_judgecheck.py` (commit d8df0a7), com as leituras R1–R4 fixadas antes de qualquer resultado.
+- Números: `results/p0/judgecheck_summary.json`. Arquivos por item no HF `11_EVALUATION/P0/judgecheck/`.
+- ICs agrupados por documento.
+- Juízes:
+  - Mistral-Small-3.2 (o juiz E0, da mesma família que escreveu o v3);
+  - microsoft/phi-4 (outra família, cego quanto ao modelo; 2.000 de 2.000 respostas lidas no julgamento absoluto).
+- Conferido pelo `arcana-eval-auditor`.
+
+**Veredito pelos critérios fixados antes: a métrica J não mostra melhora do E1.** Duas das três condições falham
+sozinhas: R3 (juiz independente) e R4 (atribuição).
+
+| verificação | E1 − base (IC 95%, agrupado por documento) | leitura |
+|---|---|---|
+| J original (juiz Mistral) | +0,034 [0,010, 0,057] | o agrupamento quase não muda o IC |
+| R1: J com tamanho igualado (Mistral) | +0,041 [0,018, 0,064] | **confundido**: o corte tira conteúdo sobretudo da base (mais longa); não serve de apoio |
+| R1: alucinação com tamanho igualado (Mistral) | −0,030 [−0,060, −0,001] | mesmo viés do corte |
+| phi-4 cego: acerto | +0,007 [−0,016, 0,029] | **sem ganho de acerto** |
+| phi-4 cego: alucinação | **+0,041 [0,011, 0,070]** | o E1 recebe mais marcações de alucinação |
+| R3: phi-4 em pares | inconsistente na troca de posição em 37% | acima de 30%: **não lido** |
+| R4: erro de autoria (phi-4) | **+0,031 [0,016, 0,047]** (base 5,2%) | regressão do E1 nesse tipo de erro |
+| R4: erro de tradição | +0,020 [−0,007, 0,047] | sem conclusão |
+| R4: erro de origem histórica | +0,011 [−0,002, 0,024] | sem conclusão |
+
+**Auditoria do juiz E0 (R2, 300 respostas da base):**
+- **Metade da resposta:** J −0,063 [−0,088, −0,039]. O juiz penaliza conteúdo removido. É o esperado de uma métrica de
+  completude, não prova de viés por tamanho.
+- **Frase vazia acrescentada:** sem efeito, nem em J (−0,002) nem em alucinação. Não há prêmio por enchimento.
+- **Frase enoquiana irrelevante acrescentada:** sem efeito em J (+0,003) nem em alucinação (−0,003). O juiz não premia
+  jargão, mas **também não detecta a inserção**: o juiz E0 é cego ao vazamento. Por isso o vazamento enoquiano (de 0,5%
+  para 11%) precisa ser medido pela lista de termos e pela revisão humana, nunca pelo J.
+- **Tamanho no julgamento original:** a correlação entre palavras e J é negativa (base −0,076; E1 −0,037). Os 25%
+  mais longos do E1 chegam a 687 palavras.
+
+**Leitura permitida:** o pequeno ganho de J do E1 depende do juiz. Um juiz cego de outra família não vê diferença de
+acerto e marca mais alucinação e mais erro de autoria no E1. O juiz phi-4 não foi calibrado com rótulos humanos; essas
+marcações são relativas a ele e não foram conferidas por humanos. A direção coincide com a do juiz de atribuição do
+P0 (+0,116), que é de outra família e usa outro prompt.
+
+**Não pode ser afirmado:**
+- "O E1 melhorou."
+- "O ganho sobrevive ao controle de tamanho."
+- "O juiz E0 favorece respostas longas."
+- "O phi-4 prefere a base."
+- "O E1 alucina menos."
+- Qualquer afirmação por domínio.
+
+**Revisão de vazamentos:** a planilha pareada `11_EVALUATION/P0/judgecheck/leak_review_paired.csv` tem os 95 casos do
+v3 test (4 da base, 93 do E1). Mostra as duas respostas lado a lado em ordem A/B aleatória, e a chave fica em arquivo
+separado. **Aguarda a revisão do dono** antes de qualquer mudança de arquitetura.
+
+**Pendências, todas só em CPU sobre os arquivos do HF:**
+1. Refazer o corte por item igualando os dois lados no mesmo limite e separar o resultado por qual lado foi cortado.
+2. Ver como os pares se dividem entre empate e inconsistência.
+3. Verificar o motivo de parada (`finish_reason`) das respostas do E1 acima de 227 palavras.
+4. Calibrar os juízes com um conjunto pequeno de rótulos humanos (~100 itens).

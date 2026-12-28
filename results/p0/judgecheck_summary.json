@@ -1,0 +1,217 @@
+{
+ "source": "HF arcana-eval-artifacts 11_EVALUATION/P0/judgecheck/judgecheck_report.json (copied verbatim values)",
+ "run": "scripts/p0_judgecheck.sh @ d8df0a7, 19:33:35-19:49:24Z, A100-SXM4-80GB; judges Mistral-Small-3.2-24B fp8 (sha 95a6d26c4bfb886c58daf9d3f7332c857cb27b43) and microsoft/phi-4 (sha 2db69c1c3e91a05d2c64a3185acfbaf36f744e25)",
+ "ci": "document-clustered bootstrap 10k seed 42 (582 docs on test)",
+ "orig_J_e1_minus_base": [
+  0.0335,
+  [
+   0.0099,
+   0.0569
+  ]
+ ],
+ "corr_words": {
+  "base": {
+   "J": -0.0758,
+   "halluc": 0.0763
+  },
+  "e1": {
+   "J": -0.0365,
+   "halluc": 0.0257
+  }
+ },
+ "length_quartiles_base": [
+  [
+   163,
+   0.422,
+   0.536
+  ],
+  [
+   173,
+   0.354,
+   0.58
+  ],
+  [
+   183,
+   0.362,
+   0.588
+  ],
+  [
+   227,
+   0.334,
+   0.636
+  ]
+ ],
+ "length_quartiles_e1": [
+  [
+   140,
+   0.43,
+   0.544
+  ],
+  [
+   156,
+   0.42,
+   0.568
+  ],
+  [
+   168,
+   0.388,
+   0.58
+  ],
+  [
+   687,
+   0.368,
+   0.584
+  ]
+ ],
+ "quartile_format": "[words_max, J, halluc]",
+ "R1_lenmatch": {
+  "words_mean": {
+   "base": 138.9,
+   "e1": 146.2
+  },
+  "J": [
+   0.041,
+   [
+    0.0175,
+    0.0642
+   ]
+  ],
+  "halluc": [
+   -0.03,
+   [
+    -0.0595,
+    -0.001
+   ]
+  ]
+ },
+ "R2_perturb_base_answers_n300": {
+  "HALF": {
+   "J": [
+    -0.0633,
+    [
+     -0.0884,
+     -0.039
+    ]
+   ],
+   "halluc": [
+    0.03,
+    [
+     -0.0033,
+     0.0645
+    ]
+   ]
+  },
+  "PAD": {
+   "J": [
+    -0.0017,
+    [
+     -0.0101,
+     0.0068
+    ]
+   ],
+   "halluc": [
+    -0.0067,
+    [
+     -0.0247,
+     0.0068
+    ]
+   ]
+  },
+  "TERM": {
+   "J": [
+    0.0033,
+    [
+     -0.0068,
+     0.0137
+    ]
+   ],
+   "halluc": [
+    -0.0033,
+    [
+     -0.0241,
+     0.0192
+    ]
+   ]
+  }
+ },
+ "R3_judge2_pairwise": {
+  "parsed_both": 999,
+  "position_inconsistent_rate": 0.3704,
+  "e1_minus_base_pref": [
+   -0.0796,
+   [
+    -0.1309,
+    -0.0265
+   ]
+  ],
+  "e1_win_share_decided": [
+   0.4373,
+   [
+    0.3977,
+    0.4785
+   ]
+  ],
+  "n_decided": 638,
+  "reading": "inconsistency > 0.30: unreliable by pre-registered rule, reported not read"
+ },
+ "judge2_abs": {
+  "correct": {
+   "base": 0.4045,
+   "diff": [
+    0.0065,
+    [
+     -0.0157,
+     0.0293
+    ]
+   ]
+  },
+  "halluc": {
+   "base": 0.341,
+   "diff": [
+    0.041,
+    [
+     0.0111,
+     0.0703
+    ]
+   ]
+  }
+ },
+ "R4_attribution_judge2": {
+  "author": {
+   "base": 0.052,
+   "diff": [
+    0.031,
+    [
+     0.0156,
+     0.0468
+    ]
+   ]
+  },
+  "tradition": {
+   "base": 0.153,
+   "diff": [
+    0.02,
+    [
+     -0.0068,
+     0.0468
+    ]
+   ]
+  },
+  "origin": {
+   "base": 0.042,
+   "diff": [
+    0.011,
+    [
+     -0.0019,
+     0.0241
+    ]
+   ]
+  }
+ },
+ "leak_review_paired": {
+  "items": 95,
+  "hits_base": 4,
+  "hits_e1": 93,
+  "file": "HF 11_EVALUATION/P0/judgecheck/leak_review_paired.csv (key in leak_review_key.json)"
+ }
+}
