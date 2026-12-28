@@ -35,6 +35,29 @@ def write_jsonl(p: Path, rows: list[dict]) -> None:
     tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     tmp.replace(p)
 
+HF_ARTIFACTS = "arcana-foundation/arcana-eval-artifacts"
+
+
+def push_file(local: Path, out_root: Path) -> None:
+    """Upload one finished output file to the private HF dataset at once (never keep finished work only on the VM).
+    No-op without HF_TOKEN (CI/local)."""
+    import os
+
+    if not os.environ.get("HF_TOKEN"):
+        return
+    try:
+        from huggingface_hub import HfApi
+
+        api = HfApi()
+        assert api.repo_info(HF_ARTIFACTS, repo_type="dataset").private, "artifacts repo must be private"
+        rel = local.relative_to(out_root).as_posix()
+        api.upload_file(path_or_fileobj=str(local), path_in_repo=f"11_EVALUATION/E0/{rel}", repo_id=HF_ARTIFACTS,
+                        repo_type="dataset", commit_message=f"E0 {rel}")
+        print(f"E0_PUSHED {rel}", flush=True)
+    except Exception:  # noqa: BLE001 - a failed upload must not kill the run; the stage-end push retries
+        traceback.print_exc()
+        print(f"E0_PUSH_FAILED {local.name}", flush=True)
+
 
 def load_cfg(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -178,6 +201,7 @@ def cmd_gen(a) -> int:
                  "finish_reason": r.finish_reason, "n_tokens": len(r.token_ids), "retried": k in redo}
                 for k, (i, r) in enumerate(zip(items, res))]
         write_jsonl(f, rows)
+        push_file(f, Path(a.out))
         capped = sum(r["finish_reason"] == "length" for r in rows) / len(rows)
         print(f"E0_GEN {f.name} n={len(rows)} retried={len(redo)} capped={capped:.3f} "
               f"median_tokens={statistics.median(r['n_tokens'] for r in rows)} s={time.time() - t0:.0f}", flush=True)
@@ -292,6 +316,7 @@ def cmd_judge(a) -> int:
         rep["passed"] = (rep["gold_vs_swapped_accuracy"] >= jc["calibration_min_accuracy"]
                          and rep["preamble_flip_rate"] <= jc["calibration_max_flip"])
         cal_f.write_text(json.dumps({"report": rep, "rows": cal}, ensure_ascii=False, indent=1), encoding="utf-8")
+        push_file(cal_f, out)
         print(f"E0_JUDGE_CALIBRATION {json.dumps(rep)}", flush=True)
     for f in sorted(Path(out, "answers").glob("*.jsonl")):
         g = jdir / f.name
@@ -308,6 +333,7 @@ def cmd_judge(a) -> int:
         for b in batch:
             rows[b["k"]]["judge"] = b["verdict"]
         write_jsonl(g, rows)
+        push_file(g, out)
         ok = [r["judge"] for r in rows if r["judge"]]
         print(f"E0_JUDGED {f.name} parsed={len(ok)}/{len(rows)} "
               f"mean_correct={statistics.fmean(v['correct'] for v in ok) / 2 if ok else float('nan'):.3f}", flush=True)
