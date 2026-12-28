@@ -88,7 +88,7 @@ budget:                     # filled by arcana.budget + arcana-budget-guard befo
 
 gate:
   bench_test: benchmarks/arcana_bench_v2.jsonl
-  bench_dev: probe_dev.jsonl (clean, n=327)
+  bench_dev: /content/hfa/07_DATASETS/probe_eno_v1/probe_dev.jsonl   # clean, n=327; path checked by preflight
   baseline: ctrl-ep1 (arcana-qwen3_8b-cpt-probeeno_v1-lora128-s42-ctrlep1, same session/GPU/commit) and base; amendment 2026-12-28T14:32:08Z, thresholds unchanged; checkpoint-41 regenerated and reported only
   metric: blinded judge correctness J (Mistral-Small-3.2-24B fp8, E0 prompt), P1, paired bootstrap 10k seed 42
   rule: >-

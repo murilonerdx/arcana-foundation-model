@@ -89,7 +89,7 @@ budget:                     # filled by arcana.budget + arcana-budget-guard befo
 
 gate:
   bench_test: benchmarks/arcana_bench_v2.jsonl
-  bench_dev: probe_dev.jsonl (clean, n=327)
+  bench_dev: /content/hfa/07_DATASETS/probe_eno_v1/probe_dev.jsonl   # clean, n=327; path checked by preflight
   baseline: "this run is the E1 control; the gate lives in arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml"
   metric: blinded judge correctness J (Mistral-Small-3.2-24B fp8, E0 prompt), P1, paired bootstrap 10k seed 42
   rule: "no promotion from this run; ctrl-ep1 - checkpoint-41 reported as a reproducibility check only"
