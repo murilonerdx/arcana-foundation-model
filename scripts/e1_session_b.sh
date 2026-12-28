@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# E1 Session B (GPU, A100-80GB). Decisions: results/decisions.jsonl 2026-12-28T10:11:27Z + 12:13:12Z.
+#   0. judge calibration v2 FIRST (moved here from Session A, which ran on an L4); if it fails: stop, no training
+#   1. train the E1 arm (configs/runs/arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml): epoch 1 of a 5-epoch cosine
+#   2. gen base / checkpoint-41 / e1-arm on the E0 ruler, 3. judge, 4. e1 score (gate)
+# NO Google Drive: inputs from / outputs to private HF repos. Hard stop 3 h.
+# Markers: E1B_DONE (auto-off) / E1B_FAILED (runtime kept) / E1B_CALIB_FAILED (auto-off, no training).
+set -uo pipefail
+cd /content/arcana
+export PYTHONPATH=/content/arcana/src:${PYTHONPATH:-}
+CFG=configs/runs/arcana-qwen3_8b-e1-eval-rp30-s42.json
+RUN=configs/runs/arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml
+RID=arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42
+HFA=/content/hfa; DATA=/content/e1_data; OUT=/content/e1b_out; LOGS=/content/e1b_logs; ADP=/content/e1_adapters
+say() { echo "[$(date -u +%H:%M:%S)] $*"; }
+mkdir -p "$DATA" "$OUT" "$LOGS" "$ADP"
+( while true; do cp -f /content/*.log "$LOGS/" 2>/dev/null; cp -f /content/runs/$RID/metrics.jsonl "$LOGS/" 2>/dev/null
+    python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e1b >/dev/null 2>&1; sleep 60; done ) &
+SYNC=$!
+( sleep 10800; echo "[$(date -u +%H:%M:%S)] E1B_HARD_STOP 3h"; pkill -f "arcana\." ) &
+push() { python3 scripts/sync_artifacts_hf.py put "$1" "$2" || say "PUT_FAILED $2"; }
+finish() { cp -f /content/*.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e1b; kill $SYNC; }
+fail() { say "E1B_FAILED $*"; push "$OUT" 11_EVALUATION/E1/session_b; finish; exit 1; }
+
+say "E1B_START"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVALUATION/audit_r10_phase2 \
+  11_EVALUATION/E0 11_EVALUATION/E1/session_a || fail "pull inputs"
+cp "$HFA/07_DATASETS/probe_eno_v1/probe_dev.jsonl" "$HFA/07_DATASETS/probe_eno_v1/probe_test.jsonl" \
+   "$HFA/11_EVALUATION/audit_r10_phase2/contaminated_ids.json" benchmarks/arcana_bench_v2.jsonl "$DATA/" || fail "inputs"
+cp "$HFA/11_EVALUATION/E1/session_a/bleed_validity.json" "$OUT/" || fail "bleed_validity.json from Session A"
+python3 scripts/sync_artifacts_hf.py pull "$HFA" 11_EVALUATION/E1/session_b >/dev/null 2>&1 \
+  && cp -rn "$HFA/11_EVALUATION/E1/session_b/." "$OUT/" && say "resumed: $(ls "$OUT/answers" 2>/dev/null | wc -l) answer files"
+python3 -c "import vllm" 2>/dev/null || { say "installing vllm"; pip install -q vllm > /content/pip_e1b.log 2>&1 || fail "pip vllm"; }
+python3 -c "import vllm; print('VLLM_VERSION', vllm.__version__)"
+
+# 0. judge calibration v2 (no answer files yet: the judge stage only writes judge_calibration.json)
+if [ ! -f "$OUT/judge_calibration.json" ]; then
+  T0=$(date +%s)
+  python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge calibration"
+  say "E1B_CALIB_SECONDS $(( $(date +%s) - T0 ))"; push "$OUT" 11_EVALUATION/E1/session_b
+fi
+python3 - "$OUT/judge_calibration.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))["report"]
+print("E1B_CALIBRATION", json.dumps(r))
+sys.exit(0 if r.get("passed") else 3)
+PY
+if [ $? -ne 0 ]; then say "E1B_CALIB_FAILED (judge calibration v2 did not pass: no training, director re-decides)"; finish; exit 0; fi
+
+# 1. training data snapshot at the pinned revision, then train (stops after epoch 1)
+python3 - "$RUN" <<'PY' || fail "dataset snapshot"
+import os, sys, yaml
+from huggingface_hub import HfApi, snapshot_download
+c = yaml.safe_load(open(sys.argv[1]))
+repo, rev, dst = c["data"]["hf_repo"], c["pins"]["dataset_revision"], c["data"]["path"]
+assert HfApi().repo_info(repo, repo_type="dataset").private, f"{repo} must be private"
+snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dst)
+print("E1B_DATA", repo, rev, sorted(os.listdir(dst)))
+PY
+python3 -c "import unsloth" 2>/dev/null || { say "installing unsloth"; pip install -q unsloth >> /content/pip_e1b.log 2>&1 || fail "pip unsloth"; }
+python3 -c "import unsloth, transformers, trl, peft; print('TRAIN_LIBS', unsloth.__version__, transformers.__version__, trl.__version__, peft.__version__)"
+if ! ls /content/ckpt/$RID/checkpoint-*/trainer_state.json >/dev/null 2>&1; then
+  T1=$(date +%s)
+  python3 -m arcana.train --run $RUN --root /content --resume-from-hub > /content/e1b_train.log 2>&1 || fail "train"
+  say "E1B_TRAIN_SECONDS $(( $(date +%s) - T1 ))"
+fi
+grep -E "PRECISION_PROBE|STOP_AFTER_EPOCHS|CKPT_PUSHED|int8 LoRA base" /content/e1b_train.log | head -20
+cp -f /content/runs/$RID/result.json "$OUT/train_result.json" 2>/dev/null; push "$OUT" 11_EVALUATION/E1/session_b
+
+# 2. adapters side by side: checkpoint-41 (round 10) and e1-arm (the single epoch-1 checkpoint of E1)
+python3 - "$ADP" "$RID" "$OUT/meta.json" <<'PY' || fail "adapters"
+import glob, json, os, shutil, sys
+from huggingface_hub import HfApi, snapshot_download
+dst, rid, meta = sys.argv[1:]
+api = HfApi()
+r10 = "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42"
+arm = f"arcana-foundation/ckpt-{rid}"
+for repo in (r10, arm):
+    assert api.model_info(repo).private, f"{repo} must be private"
+ign = ["*optimizer.pt", "*scheduler.pt", "*rng_state*"]
+snapshot_download(r10, local_dir=f"{dst}/r10", allow_patterns=["checkpoints/checkpoint-41/*"], ignore_patterns=ign)
+snapshot_download(arm, local_dir=f"{dst}/arm", allow_patterns=["checkpoints/*"], ignore_patterns=ign)
+cks = sorted(glob.glob(f"{dst}/arm/checkpoints/checkpoint-*"), key=lambda p: int(p.rsplit("-", 1)[1]))
+assert len(cks) == 1, f"E1 must have exactly one (epoch-1) checkpoint, found {cks}"
+shutil.copytree(f"{dst}/r10/checkpoints/checkpoint-41", f"{dst}/checkpoint-41", dirs_exist_ok=True)
+shutil.copytree(cks[0], f"{dst}/e1-arm", dirs_exist_ok=True)
+for d in ("r10", "arm"):
+    shutil.rmtree(f"{dst}/{d}")
+import hashlib, arcana.e0 as e
+json.dump({"r10_ckpt_sha": api.model_info(r10).sha, "arm_ckpt_sha": api.model_info(arm).sha,
+           "arm_checkpoint": os.path.basename(cks[0]), "base_sha": api.model_info("Qwen/Qwen3-8B").sha,
+           "judge_sha": api.model_info("mistralai/Mistral-Small-3.2-24B-Instruct-2506").sha,
+           "judge_prompt_sha256": hashlib.sha256(e.JUDGE_PROMPT.encode()).hexdigest()}, open(meta, "w"), indent=1)
+print("E1B_META", open(meta).read())
+PY
+ls "$ADP"
+
+T2=$(date +%s)
+python3 -m arcana.e0 gen --cfg $CFG --data "$DATA" --ckpt-dir "$ADP" --out "$OUT" --budget-seconds 5400 || fail "gen"
+say "E1B_GEN_SECONDS $(( $(date +%s) - T2 ))"; push "$OUT" 11_EVALUATION/E1/session_b
+T3=$(date +%s)
+python3 -m arcana.e0 judge --cfg $CFG --data "$DATA" --out "$OUT" || fail "judge"
+say "E1B_JUDGE_SECONDS $(( $(date +%s) - T3 ))"; push "$OUT" 11_EVALUATION/E1/session_b
+python3 -m arcana.e1 score --cfg $CFG --data "$DATA" --out "$OUT" --e0 "$HFA/11_EVALUATION/E0" || fail "score"
+push "$OUT" 11_EVALUATION/E1/session_b
+finish
+say "E1B_DONE"
