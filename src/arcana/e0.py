@@ -38,7 +38,20 @@ def write_jsonl(p: Path, rows: list[dict]) -> None:
 HF_ARTIFACTS = "arcana-foundation/arcana-eval-artifacts"
 
 
-def push_file(local: Path, out_root: Path) -> None:
+def hf_prefix(cfg: dict) -> str:
+    """Where a run's outputs go in the artifacts dataset. Runs other than E0 must name their own folder, so they
+    can never overwrite the stored E0 answers (same file names: base__P1__bench.jsonl, ...)."""
+    if cfg.get("hf_prefix"):
+        p = cfg["hf_prefix"].strip("/")
+        if p == "11_EVALUATION/E0" and "-e0-" not in cfg["run"]:
+            raise SystemExit(f"HF_PREFIX_REFUSED {cfg['run']} may not write to 11_EVALUATION/E0")
+        return p
+    if "-e0-" in cfg["run"]:
+        return "11_EVALUATION/E0"
+    raise SystemExit(f"HF_PREFIX_MISSING {cfg['run']}: set hf_prefix in the eval config")
+
+
+def push_file(local: Path, out_root: Path, prefix: str = "11_EVALUATION/E0") -> None:
     """Upload one finished output file to the private HF dataset at once (never keep finished work only on the VM).
     No-op without HF_TOKEN (CI/local)."""
     import os
@@ -51,8 +64,8 @@ def push_file(local: Path, out_root: Path) -> None:
         api = HfApi()
         assert api.repo_info(HF_ARTIFACTS, repo_type="dataset").private, "artifacts repo must be private"
         rel = local.relative_to(out_root).as_posix()
-        api.upload_file(path_or_fileobj=str(local), path_in_repo=f"11_EVALUATION/E0/{rel}", repo_id=HF_ARTIFACTS,
-                        repo_type="dataset", commit_message=f"E0 {rel}")
+        api.upload_file(path_or_fileobj=str(local), path_in_repo=f"{prefix}/{rel}", repo_id=HF_ARTIFACTS,
+                        repo_type="dataset", commit_message=f"{prefix} {rel}")
         print(f"E0_PUSHED {rel}", flush=True)
     except Exception:  # noqa: BLE001 - a failed upload must not kill the run; the stage-end push retries
         traceback.print_exc()
@@ -163,6 +176,7 @@ def cmd_gen(a) -> int:
     from vllm.lora.request import LoRARequest
 
     cfg = load_cfg(a.cfg)
+    hf_prefix(cfg)  # refuse before loading any model
     splits = load_splits(cfg, a.data)
     out = Path(a.out, "answers")
     out.mkdir(parents=True, exist_ok=True)
@@ -202,7 +216,7 @@ def cmd_gen(a) -> int:
                  "finish_reason": r.finish_reason, "n_tokens": len(r.token_ids), "retried": k in redo}
                 for k, (i, r) in enumerate(zip(items, res))]
         write_jsonl(f, rows)
-        push_file(f, Path(a.out))
+        push_file(f, Path(a.out), hf_prefix(cfg))
         capped = sum(r["finish_reason"] == "length" for r in rows) / len(rows)
         print(f"E0_GEN {f.name} n={len(rows)} retried={len(redo)} capped={capped:.3f} "
               f"median_tokens={statistics.median(r['n_tokens'] for r in rows)} s={time.time() - t0:.0f}", flush=True)
@@ -296,6 +310,7 @@ def cmd_judge(a) -> int:
     from .sftgen import VLLMBackend
 
     cfg = load_cfg(a.cfg)
+    hf_prefix(cfg)  # refuse before loading any model
     splits = load_splits(cfg, a.data)
     out = Path(a.out)
     jdir = out / "judged"
@@ -321,7 +336,7 @@ def cmd_judge(a) -> int:
         rep["passed"] = (rep["gold_vs_swapped_accuracy"] >= jc["calibration_min_accuracy"]
                          and rep["preamble_flip_rate"] <= jc["calibration_max_flip"])
         cal_f.write_text(json.dumps({"report": rep, "rows": cal}, ensure_ascii=False, indent=1), encoding="utf-8")
-        push_file(cal_f, out)
+        push_file(cal_f, out, hf_prefix(cfg))
         print(f"E0_JUDGE_CALIBRATION {json.dumps(rep)}", flush=True)
     for f in sorted(Path(out, "answers").glob("*.jsonl")):
         g = jdir / f.name
@@ -338,7 +353,7 @@ def cmd_judge(a) -> int:
         for b in batch:
             rows[b["k"]]["judge"] = b["verdict"]
         write_jsonl(g, rows)
-        push_file(g, out)
+        push_file(g, out, hf_prefix(cfg))
         ok = [r["judge"] for r in rows if r["judge"]]
         print(f"E0_JUDGED {f.name} parsed={len(ok)}/{len(rows)} "
               f"mean_correct={statistics.fmean(v['correct'] for v in ok) / 2 if ok else float('nan'):.3f}", flush=True)

@@ -198,3 +198,21 @@ def test_e1_eval_config_matches_e0_ruler():
     j0, j1 = dict(e0["judge"]), dict(e1c["judge"])
     assert j1.pop("calibration_version") == 2 and j0 == j1
     assert len(e1c["bleed"]["validity_ids"]) == 11
+
+
+def test_e1_never_writes_to_e0_folder():
+    """E1 answer files share names with E0's (base__P1__bench.jsonl): uploads must go to E1's own folder."""
+    from pathlib import Path
+
+    import pytest
+
+    from arcana import e0
+
+    root = Path(__file__).resolve().parents[1]
+    e1c = json.loads((root / "configs/runs/arcana-qwen3_8b-e1-eval-rp30-s42.json").read_text(encoding="utf-8"))
+    assert e0.hf_prefix(e1c) == "11_EVALUATION/E1/session_b"
+    assert e0.hf_prefix({"run": "arcana-qwen3_8b-e0-evalonly-r10-s42"}) == "11_EVALUATION/E0"
+    with pytest.raises(SystemExit):
+        e0.hf_prefix({"run": "arcana-qwen3_8b-e1-x"})
+    with pytest.raises(SystemExit):
+        e0.hf_prefix({"run": "arcana-qwen3_8b-e1-x", "hf_prefix": "11_EVALUATION/E0/"})

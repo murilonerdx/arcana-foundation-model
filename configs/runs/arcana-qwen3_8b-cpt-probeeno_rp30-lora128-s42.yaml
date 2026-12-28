@@ -1,7 +1,7 @@
 # E1 = general self-replay arm. Decision records 2026-12-28T10:11:27Z and 12:13:12Z in results/decisions.jsonl.
 # Single variable vs round 10 (configs/train_probe_eno_v1.json): general-replay share 0 -> 0.30 of final tokens.
 # Everything else is the round-10 recipe; resolved-config diff in configs/runs/E1_resolved_diff.md.
-# Not launchable until pins.dataset_revision is the sha of the private dataset built in Session A.
+# dataset_revision pinned to the private dataset built in E1 Session A.
 schema_version: 1
 run_id: arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42
 round: E1
@@ -18,7 +18,7 @@ pins:
   # unsloth/Qwen3-8B head, last modified 2025-05-13: the only revision that existed when round 10 trained unpinned
   base_revision: 946bc9ac74a6c1f8cf012497c503a119b2fcf2eb
   init_adapter_revision: null
-  dataset_revision: TODO-pin    # sha of arcana-foundation/probe_eno_rp30 after Session A (selfreplay mix)
+  dataset_revision: b0bedec3851aca59deeb185cff6d86644f5333d5    # arcana-foundation/probe_eno_rp30, built by E1 Session A (2026-12-28)
 
 adapter:
   type: lora

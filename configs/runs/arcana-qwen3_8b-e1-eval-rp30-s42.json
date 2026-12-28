@@ -1,6 +1,7 @@
 {
   "run": "arcana-qwen3_8b-e1-eval-rp30-s42",
   "_notes": "E1 eval on the E0 ruler unchanged (decisions 2026-12-28T10:11:27Z section IV-V and 12:13:12Z). Run with python -m arcana.e0 gen/judge, then python -m arcana.e1 score. The adapter folders checkpoint-41 (round-10 ckpt repo) and e1-arm (E1 epoch-1 save) sit side by side under --ckpt-dir. bleedcheck runs first on the stored E0 answers.",
+  "hf_prefix": "11_EVALUATION/E1/session_b",
   "base": "Qwen/Qwen3-8B",
   "ckpt_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno-lora128-s42",
   "arm_repo": "arcana-foundation/ckpt-arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42",
