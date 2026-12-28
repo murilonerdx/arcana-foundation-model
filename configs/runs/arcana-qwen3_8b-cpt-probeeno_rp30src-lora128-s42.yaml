@@ -18,7 +18,7 @@ pins:
   # unsloth/Qwen3-8B head, last modified 2025-05-13: the only revision that existed when round 10 trained unpinned
   base_revision: 946bc9ac74a6c1f8cf012497c503a119b2fcf2eb
   init_adapter_revision: null
-  dataset_revision: null   # TO PIN: arcana-foundation/probe_eno_rp30src sha from E2D_DATASET_SHA
+  dataset_revision: fe1b84a6d781d7c3ce050cdd54eb2be31b935ca7    # arcana-foundation/probe_eno_rp30src, built by scripts/e2_data.sh 2026-12-28 17:30Z (394 domain recs / ~279k tok + general, replay 556,971 tok)
 
 adapter:
   type: lora
