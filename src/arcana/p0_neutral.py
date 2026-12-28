@@ -256,7 +256,25 @@ def cmd_stats(a) -> int:
         for split in ("bench", "probe", "v3"):
             for key in ("J", "halluc", "fa"):
                 rep["N4_base14_minus_base8"][f"{cond}|{split}|{key}"] = diff(("base14", cond), ("base8", cond), split, key)
-    (out / "neutral_report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Post-hoc, exploratory (auditor open points, added after the results; not a pre-registered reading).
+    rep["X_posthoc_base14_minus_e1"] = {
+        f"{cond}|{split}|{key}": diff(("base14", cond), ("e1", cond), split, key)
+        for cond in ("STD", "NEU") for split in ("bench", "probe", "v3")
+        for key in ("J", "halluc", "lex", "broad", "words")}
+    rep["X_posthoc_base14_minus_base8_words"] = {
+        f"{cond}|{split}": diff(("base14", cond), ("base8", cond), split, "words")
+        for cond in ("STD", "NEU") for split in ("bench", "probe", "v3")}
+    from .e1 import BLEED_V2_RE, fold
+    terms = {}
+    for g in sorted(out.glob("*__*.judged.jsonl")):
+        c = defaultdict(int)
+        for r in read_jsonl(g):
+            if items[r["id"]]["eligible"]:
+                for t in set(BLEED_V2_RE.findall(fold(r["answer"]))):
+                    c[t] += 1
+        terms[g.name.split(".")[0]] = dict(sorted(c.items(), key=lambda kv: -kv[1]))
+    rep["X_posthoc_lex_terms_on_eligible"] = terms
+    (out / a.report).write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
     short = {k: (v.get("mean"), v.get("ci95_doc_cluster")) for k, v in rep["N3_e1_minus_base8_J_NEU"].items()}
     print("NP_STATS N3 " + json.dumps(short), flush=True)
     return 0
@@ -274,6 +292,8 @@ def main(argv=None) -> int:
         if name == "gen":
             p.add_argument("--family", choices=["8b", "14b"], required=True)
             p.add_argument("--adapter", default="/content/e1_adapters/e1-arm")
+        if name == "stats":
+            p.add_argument("--report", default="neutral_report.json")
         if name == "bleedjudge":
             p.add_argument("--calib-key", default="/content/p0_judgecheck/leak_review_key.json")
             p.add_argument("--calib-src", default="/content/p0_eval")
