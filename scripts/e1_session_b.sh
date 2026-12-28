@@ -3,7 +3,8 @@
 #   0. judge calibration v2 FIRST (moved here from Session A, which ran on an L4); if it fails: stop, no training
 #   1. train the E1 arm (configs/runs/arcana-qwen3_8b-cpt-probeeno_rp30-lora128-s42.yaml): epoch 1 of a 5-epoch cosine
 #   2. gen base / checkpoint-41 / e1-arm on the E0 ruler, 3. judge, 4. e1 score (gate)
-# NO Google Drive: inputs from / outputs to private HF repos. Hard stop 3 h.
+# NO Google Drive: inputs from / outputs to private HF repos. Hard stop 2 h (run config max_gpu_hours 2.0).
+# Budget-guard GO 2026-12-28: A100-80GB only (round-10 GPU class); the script aborts on anything smaller.
 # Markers: E1B_DONE (auto-off) / E1B_FAILED (runtime kept) / E1B_CALIB_FAILED (auto-off, no training).
 set -uo pipefail
 cd /content/arcana
@@ -17,13 +18,19 @@ mkdir -p "$DATA" "$OUT" "$LOGS" "$ADP"
 ( while true; do cp -f /content/*.log "$LOGS/" 2>/dev/null; cp -f /content/runs/$RID/metrics.jsonl "$LOGS/" 2>/dev/null
     python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e1b >/dev/null 2>&1; sleep 60; done ) &
 SYNC=$!
-( sleep 10800; echo "[$(date -u +%H:%M:%S)] E1B_HARD_STOP 3h"; pkill -f "arcana\." ) &
+( sleep 7200; echo "[$(date -u +%H:%M:%S)] E1B_HARD_STOP 2h"; pkill -f "arcana\." ) &
+HARD=$!
 push() { python3 scripts/sync_artifacts_hf.py put "$1" "$2" || say "PUT_FAILED $2"; }
-finish() { cp -f /content/*.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e1b; kill $SYNC; }
+finish() { kill $HARD 2>/dev/null; pkill -f "sleep 7200" 2>/dev/null
+  cp -f /content/*.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/e1b; kill $SYNC; }
 fail() { say "E1B_FAILED $*"; push "$OUT" 11_EVALUATION/E1/session_b; finish; exit 1; }
 
 say "E1B_START"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | tr -d ' ')
+[ "${MEM:-0}" -ge 76000 ] || fail "GPU has ${MEM} MiB; E1 needs an A100-80GB (budget-guard GO condition)"
+DISK=$(df -BG --output=avail /content | tail -1 | tr -dc 0-9)
+say "DISK_FREE_GB $DISK"; [ "${DISK:-0}" -ge 100 ] || fail "only ${DISK} GB free on /content, need 100"
 python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVALUATION/audit_r10_phase2 \
   11_EVALUATION/E0 11_EVALUATION/E1/session_a || fail "pull inputs"
 cp "$HFA/07_DATASETS/probe_eno_v1/probe_dev.jsonl" "$HFA/07_DATASETS/probe_eno_v1/probe_test.jsonl" \
@@ -59,6 +66,8 @@ snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dst)
 print("E1B_DATA", repo, rev, sorted(os.listdir(dst)))
 PY
 # 1b. answer-side decontam of the replay records (auditor note 2026-12-28): report only; an exact hit stops before training
+python3 -m arcana.budget --run $RUN --root /content --tokens-per-sec 7030 || fail "budget"
+python3 -m arcana.preflight --run $RUN --root /content --units-per-hour "${E1B_RATE:?set E1B_RATE from the Colab UI}" || fail "preflight"
 python3 -c "import sentence_transformers" 2>/dev/null || pip install -q sentence-transformers >> /content/pip_e1b.log 2>&1
 python3 - "$RUN" "$DATA" "$OUT/replay_answer_decontam.json" <<'PY' || fail "replay answer decontam hit (no training; director re-decides)"
 import json, sys, yaml
