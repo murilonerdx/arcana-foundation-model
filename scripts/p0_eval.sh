@@ -11,7 +11,7 @@ AD=/content/e1_adapters/e1-arm; E1B=/content/e1b_out/judged
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
 mkdir -p "$OUT" "$LOGS"
 ( while true; do cp -f /content/p0_eval.log "$LOGS/" 2>/dev/null
-    python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/p0_eval >/dev/null 2>&1; sleep 60; done ) &
+    python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/p0_eval >/dev/null 2>&1; sleep 30; done ) &
 SYNC=$!
 fin() { python3 scripts/sync_artifacts_hf.py put "$OUT" 11_EVALUATION/P0/v3_eval || say "PUT_FAILED out"
   cp -f /content/p0_eval.log "$LOGS/"; python3 scripts/sync_artifacts_hf.py put "$LOGS" 17_LOGS/p0_eval; kill $SYNC; }
@@ -21,6 +21,10 @@ for k in $(seq 1 90); do grep -aq 'P0_DONE\|P0_FAILED' /content/p0_ruler.log && 
 grep -aq 'P0_DONE' /content/p0_ruler.log || fail "P0 bench v3 drafts not done"
 [ -s "$BV/drafts_dev.jsonl" ] && [ -s "$BV/drafts_test.jsonl" ] || fail "drafts missing"
 [ -f "$AD/adapter_config.json" ] || fail "E1 adapter missing"
+for f in $DATA/probe_dev.jsonl $DATA/probe_test.jsonl $DATA/arcana_bench_v2.jsonl $E1B/base__P1__test.jsonl \
+         $E1B/e1-arm__P1__test.jsonl $E1B/base__P1__bench.jsonl $E1B/e1-arm__P1__bench.jsonl; do
+  [ -s "$f" ] || fail "preflight missing $f"; done
+python3 -c "from huggingface_hub import HfApi; print('P0E_PREFLIGHT judge', HfApi().model_info('mistralai/Mistral-Small-3.2-24B-Instruct-2506').sha)" || fail "judge model"
 pip install -q scikit-learn sentence-transformers >/dev/null 2>&1
 python3 - <<'PY' || fail "E1 train data"
 from huggingface_hub import HfApi, snapshot_download
