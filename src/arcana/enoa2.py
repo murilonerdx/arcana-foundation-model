@@ -95,7 +95,7 @@ def main() -> int:
         write_jsonl(out / f"{split}.jsonl", keep)
         man[f"{split}_in"], man[f"{split}_out"] = len(rows), len(keep)
         if split == "train":
-            man["train_tokens"] = count_tokens([k["text"] for k in keep], a.base, a.base_revision)
+            man["train_tokens"] = sum(count_tokens([k["text"] for k in keep], a.base, a.base_revision))
     left = sum(MANUAL_TITLE in json.dumps(r, ensure_ascii=False) and bool(_R1_HEADER.search(r["text"]))
                for s in ("train", "val") for r in read_jsonl(out / f"{s}.jsonl"))
     man.update({"strips": dict(strips), "drops": dict(drops), "r1_header_left": left, "lexicon_terms": len(lex)})
