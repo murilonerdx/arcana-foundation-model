@@ -1,0 +1,9 @@
+{"build": "A3b (src/arcana/enoa3.py @df597b5, decisions.jsonl line 31)",
+ "train_in": 3314, "train_out": 3240, "val_in": 69, "val_out": 67,
+ "train_tokens_a2": 922972, "train_tokens": 907301, "removed_frac": 0.017, "token_guard": 0.05, "rc": 3,
+ "strips": {"R6_name": 60, "R6_credit": 4, "R7_surname": 16, "R8_citation": 14, "R8_isbn": 2, "R9a_hr": 1210},
+ "drops": {"R4_short": 58, "R9b_advert": 18}, "advert_phrase_hits": {"Neste livro": 12, "Voce aprendera": 6, "Compre": 2},
+ "r4_split": {"emptied_by_strip": 58}, "dropped_with_lexicon_term": 9,
+ "scan_hits": {"frater": 0, "autor_surname": 1, "citation": 0, "hr": 0, "advert": 0},
+ "outcome": "token guard passed; 1 residual '[autor] <Surname>' scan hit -> line-31 stop rule (no attempt 3) applies; no C-c sample drawn",
+ "private_data": "/content/eno/build_a3b (not yet pushed)"}
