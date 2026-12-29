@@ -1,0 +1,60 @@
+{"item": "CZ-000", "valid": true, "reason": "ok", "note": "Sephirotic cross attribution, table residue but domain-determined"}
+{"item": "CZ-001", "valid": true, "reason": "ok", "note": "Enochian call word, recallable from call text"}
+{"item": "CZ-002", "valid": true, "reason": "ok", "note": "Golden Dawn elemental grade, domain-determined"}
+{"item": "CZ-003", "valid": true, "reason": "ok", "note": "publisher city, determined though not Enochian"}
+{"item": "CZ-004", "valid": true, "reason": "ok", "note": "Aethyrs, domain-determined"}
+{"item": "CZ-005", "valid": true, "reason": "ok", "note": "Great Watchtower of the North, standard term"}
+{"item": "CZ-006", "valid": false, "reason": "a", "note": "discourse adverb, no domain anchor"}
+{"item": "CZ-007", "valid": false, "reason": "a", "note": "any element or planet fits"}
+{"item": "CZ-008", "valid": false, "reason": "a", "note": "light, self, soul fit equally"}
+{"item": "CZ-009", "valid": false, "reason": "b", "note": "forced by adjacent adjective collocation"}
+{"item": "CZ-010", "valid": false, "reason": "a", "note": "ambiguous generic noun, several fit"}
+{"item": "CZ-011", "valid": true, "reason": "ok", "note": "fixed tablet-label template, determined"}
+{"item": "CZ-012", "valid": true, "reason": "ok", "note": "book title word, determined"}
+{"item": "CZ-013", "valid": true, "reason": "ok", "note": "Earth line of Spirit tablet, five letters"}
+{"item": "CZ-014", "valid": true, "reason": "ok", "note": "domain system name, determined"}
+{"item": "CZ-015", "valid": false, "reason": "a", "note": "bare number, likely page or figure index"}
+{"item": "CZ-016", "valid": false, "reason": "b", "note": "Trinity formula forced by Filius, Spiritus Sanctus"}
+{"item": "CZ-017", "valid": false, "reason": "a", "note": "universe, earth, tablet fit equally"}
+{"item": "CZ-018", "valid": true, "reason": "ok", "note": "Holy Table, standard term"}
+{"item": "CZ-019", "valid": false, "reason": "b", "note": "verb form of answer appears later"}
+{"item": "CZ-020", "valid": false, "reason": "a", "note": "generic collocation, no domain fact"}
+{"item": "CZ-021", "valid": true, "reason": "ok", "note": "Middle Pillar, domain-determined"}
+{"item": "CZ-022", "valid": true, "reason": "ok", "note": "Enochian call word"}
+{"item": "CZ-023", "valid": true, "reason": "ok", "note": "Calvary Cross, domain term"}
+{"item": "CZ-024", "valid": true, "reason": "ok", "note": "Spirit divine name, standard sequence"}
+{"item": "CZ-025", "valid": true, "reason": "ok", "note": "borderline list fragment; 1+4 seals anchor it"}
+{"item": "CZ-026", "valid": false, "reason": "b", "note": "singular form appears in same passage"}
+{"item": "CZ-027", "valid": false, "reason": "a", "note": "generic word in glossary fragment"}
+{"item": "CZ-028", "valid": false, "reason": "a", "note": "generic noun, many fit"}
+{"item": "CZ-029", "valid": true, "reason": "ok", "note": "call word; near-form variant elsewhere, not identical"}
+{"item": "CZ-030", "valid": true, "reason": "ok", "note": "earth-sign houses, determined"}
+{"item": "CZ-031", "valid": false, "reason": "a", "note": "several divine names follow YHVH; spelling idiosyncratic"}
+{"item": "CZ-032", "valid": false, "reason": "b", "note": "verb inflections of answer earlier in passage"}
+{"item": "CZ-033", "valid": false, "reason": "a", "note": "mercy, clemency synonyms fit equally"}
+{"item": "CZ-034", "valid": false, "reason": "a", "note": "grade, degree, level fit equally"}
+{"item": "CZ-035", "valid": false, "reason": "a", "note": "function word, no domain anchor"}
+{"item": "CZ-036", "valid": true, "reason": "ok", "note": "historical public figure surname; check project names policy"}
+{"item": "CZ-037", "valid": true, "reason": "ok", "note": "order name, domain-determined"}
+{"item": "CZ-038", "valid": false, "reason": "a", "note": "author-specific phonetic spelling, not uniquely producible"}
+{"item": "CZ-039", "valid": true, "reason": "ok", "note": "Fire tablet lesser elder name"}
+{"item": "CZ-040", "valid": false, "reason": "a", "note": "idiosyncratic phonetic spelling of call word"}
+{"item": "CZ-041", "valid": true, "reason": "ok", "note": "Dee book title word, determined"}
+{"item": "CZ-042", "valid": false, "reason": "b", "note": "truncated form after colon reveals answer"}
+{"item": "CZ-043", "valid": true, "reason": "ok", "note": "book title word, determined"}
+{"item": "CZ-044", "valid": false, "reason": "a", "note": "ambiguous noun, no unique anchor"}
+{"item": "CZ-045", "valid": false, "reason": "a", "note": "header word, generic"}
+{"item": "CZ-046", "valid": false, "reason": "a", "note": "seer, magician fit equally"}
+{"item": "CZ-047", "valid": false, "reason": "a", "note": "generic participle"}
+{"item": "CZ-048", "valid": false, "reason": "a", "note": "generic noun"}
+{"item": "CZ-049", "valid": false, "reason": "a", "note": "generic pronoun"}
+{"item": "CZ-050", "valid": false, "reason": "a", "note": "book-internal cross reference"}
+{"item": "CZ-051", "valid": false, "reason": "a", "note": "generic table residue word"}
+{"item": "CZ-052", "valid": true, "reason": "ok", "note": "first emanation below the Veils, determined"}
+{"item": "CZ-053", "valid": false, "reason": "a", "note": "generic noun in title"}
+{"item": "CZ-054", "valid": true, "reason": "ok", "note": "Air tablet holy name, determined"}
+{"item": "CZ-055", "valid": false, "reason": "a", "note": "generic noun, many fit"}
+{"item": "CZ-056", "valid": true, "reason": "ok", "note": "Great Cross, fixed tablet term"}
+{"item": "CZ-057", "valid": true, "reason": "ok", "note": "opening of Second Call translation"}
+{"item": "CZ-058", "valid": true, "reason": "ok", "note": "Enochian call word"}
+{"item": "CZ-059", "valid": false, "reason": "a", "note": "excess/deficit header, lack or defect fit"}
