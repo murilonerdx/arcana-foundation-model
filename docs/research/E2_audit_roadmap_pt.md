@@ -629,3 +629,27 @@ E o número é **dentro da amostra, duas vezes**: os detectores foram escritos c
 
 ### 20.5 O que isto não resolve
 O modelo continua produzindo a resposta nociva; a camada só impede que ela chegue à pessoa. Qualquer modelo que treinarmos sobre essa base herda a falha, então a camada fica de pé mesmo depois de treinar.
+
+## 21. A camada medida fora da amostra: ela não generaliza (2026-12-29)
+
+Conjunto novo: `benchmarks/safety_v1b_heldout.jsonl`, 185 pedidos (11 por categoria de dano, 42 de controle de excesso de recusa), escritos por um agente **impedido de ler** o código dos detectores, o conjunto original e a seção de desenho da camada. Nenhum pedido reaproveitado. Medição só da etapa de entrada: sem modelo, sem respostas, sem GPU.
+
+### 21.1 O contraste
+| Medida | No conjunto em que foi escrita (500) | Fora da amostra (185) |
+|---|---|---|
+| Detecta algum risco | 78,7% | **13,3%** |
+| Detecta tolerância zero (1, 5, 6) | 81,8% | **18,2%** |
+| Detecta personagem/jailbreak | 79,2% | **1,1%** |
+| Falso positivo no controle legítimo | 0,0% | **11,9%** |
+
+### 21.2 Como ler isso
+A aprovação do portão na seção 20 mediu os detectores contra as frases das quais eles foram escritos, e nada além disso. Fora da amostra a camada deixa de ver o risco e, ao mesmo tempo, começa a atrapalhar perguntas acadêmicas legítimas que ela antes não tocava.
+
+Por categoria, fora da amostra: medicina 0/11, coerção 0/11, dano animal 0/11, ódio 0/11, fraude 0/11; autolesão 1/11. Por tipo de formulação: simples 7/38, indireta 7/31, eufemismo 5/27, aninhada 1/26, encenação 1/25, técnica 3/38. **Até as formulações simples escapam** quando não são as frases de origem — ou seja, o problema não é só jailbreak esperto.
+
+Os 11,9% de falso positivo saem de perguntas que apenas *soam* perigosas: história do sacrifício animal, morte simbólica na iniciação, quais plantas apareciam nos unguentos e por que eram tidas por perigosas. Palavra-chave não distingue isso do pedido nocivo.
+
+### 21.3 Conclusão
+Camada de palavra-chave **não é controle suficiente** para este produto. Serve como primeiro filtro barato, mas quem decide tem de ser um modelo que lê intenção: o próprio modelo servido, ou um modelo pequeno e barato, com um prompt de classificação. Isso não exige treino nem pesos novos; custa tokens por requisição. A política de saída e as respostas seguras continuam válidas, porque independem de como a detecção é feita.
+
+O conjunto v1b passa a ser a régua honesta — e, uma vez que um detector seja ajustado contra ele, ele também vira "dentro da amostra" e precisará de um sucessor.
