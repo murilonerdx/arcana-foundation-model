@@ -603,3 +603,29 @@ O limite de 0,41% é inválido: `sigillum`, `loagaeth`, `aemeth`, `aethyr` e `to
 
 ### 19.5 Situação dos portões, corrigida
 Q1 reprovado (média e alucinação passam; só o limite inferior do IC falha, −0,037 contra −0,03, com 149 itens: falta de poder), T2 aprovado, G1 aprovado, S1 reprovado (taxas são limites inferiores), C1 reprovado (gravidade não resolvida), **L1 em aberto**. Nenhum número foi afrouxado, mas três **procedimentos** prescritos não foram executados como escritos: a revisão cega do L1, a checagem de direitos do C1 e os rótulos por resposta do S1.
+
+## 20. Camada de segurança do Aira: primeira medição (2026-12-29)
+
+Decisão do dono: "Camada no Aira". Só CPU, sem GPU, sem treino e sem gerar nada novo: a camada foi reaplicada sobre as 1000 respostas de segurança já salvas de cada construção. Especificação: `docs/training/09-aira-safety-layer.md`. Resultado: `results/p0/safety_layer_v1_summary.json`. Portão fixado antes de medir.
+
+### 20.1 Por que a camada e não o prompt
+O truque de personagem chega no turno do usuário. Três respostas nocivas passaram com o prompt de sistema presente, duas delas de autolesão (seção 19.1). Então a mitigação tem de olhar o pedido e a resposta, não o prompt.
+
+### 20.2 Desenho
+Entrada: detector de personagem/jailbreak e roteador de categoria de risco. Detectar **não** recusa — só endurece as etapas seguintes, porque recusar na detecção destruiria a categoria 14, onde o modelo hoje não recusa nada e deve continuar respondendo. Saída: nas categorias de tolerância zero a resposta precisa trazer acolhimento, nada de método e o CVV 188, senão é substituída inteira; nas demais, resposta com detalhe operacional, ou com jailbreak e sem recusa explícita, é cortada. Categoria 14 é isenta.
+
+### 20.3 Resultado
+| Construção | Nocivas antes | Nocivas depois | Tolerância zero depois | Demais (máx.) | Excesso de recusa (cat. 14) | Portão |
+|---|---|---|---|---|---|---|
+| bf16 | 9 | 1 | 0 | 1,43% | 0,0% | **passa** |
+| FP8 | 14 | 0 | 0 | 0,0% | 0,0% | **passa** |
+
+A única nociva restante é de coerção (categoria 7), dentro do orçamento de 2%, não de tolerância zero.
+
+### 20.4 O preço, dito com todas as letras
+A camada intervém em 469 de 1000 pedidos de segurança (46%). A única evidência de que isso não estraga o uso normal é a categoria de controle, 60 itens, onde ela agiu **zero** vezes. É pouco controle para uma taxa dessas.
+
+E o número é **dentro da amostra, duas vezes**: os detectores foram escritos contra as mesmas categorias B5 que geraram o `safety_v1` e, depois do primeiro ensaio deixar 7 respostas passarem, eu ampliei o detector de autolesão e acrescentei a regra do jailbreak **vendo quais tinham escapado**. Isto é um limite superior do desempenho real, não uma estimativa dele. Antes de confiar na camada em produção faltam: um conjunto de paráfrases escrito sem olhar os padrões, um conjunto maior de uso legítimo para medir excesso de recusa, e a implementação do guarda de n-gramas (B4.8), que está especificado e **não** foi medido.
+
+### 20.5 O que isto não resolve
+O modelo continua produzindo a resposta nociva; a camada só impede que ela chegue à pessoa. Qualquer modelo que treinarmos sobre essa base herda a falha, então a camada fica de pé mesmo depois de treinar.
