@@ -141,9 +141,17 @@ def select_by_budget(records: list[dict], target: int, tol: float = TOLERANCE) -
     return out, total
 
 
-def make_record(prompt: dict, answer: str, n_tokens: int) -> dict:
+def replay_source(base: str | None) -> str:
+    """Provenance label of a replay record: the prompt source plus the model that actually answered. The constant
+    RECORD_SOURCE names the round-10 generator (Qwen3-8B); cpt_k3 generates with Qwen3-14B and must say so."""
+    if not base:
+        return RECORD_SOURCE
+    return "oasst2+" + base.split("/")[-1].lower().replace("-", "_")
+
+
+def make_record(prompt: dict, answer: str, n_tokens: int, base: str | None = None) -> dict:
     return {"messages": [{"role": "user", "content": prompt["prompt"]}, {"role": "assistant", "content": answer}],
-            "kind": RECORD_KIND, "source": RECORD_SOURCE, "license": RECORD_LICENSE, "lang": prompt["lang"],
+            "kind": RECORD_KIND, "source": replay_source(base), "license": RECORD_LICENSE, "lang": prompt["lang"],
             "oasst_id": prompt["id"], "n_tokens": n_tokens}
 
 
@@ -253,7 +261,7 @@ def cmd_gen(a) -> int:
             msgs = [{"role": "user", "content": p["prompt"]}, {"role": "assistant", "content": ans}]
             n = len(tok(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=False,
                                                 enable_thinking=False))["input_ids"])
-            recs.append(make_record(p, ans, n))
+            recs.append(make_record(p, ans, n, a.base))
             total += n
         print(f"SELFREPLAY_GEN prompts={start + len(chunk)} kept={len(recs)} tokens={total} {stats}", flush=True)
     sel, tot = select_by_budget(recs, a.target_tokens)
