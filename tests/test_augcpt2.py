@@ -474,3 +474,41 @@ def test_markup_chunks_are_noise():
     from arcana.augcpt2 import noise_reason
     assert noise_reason('{"analyze": "x"} <analyze> ' + "palavra " * 80) == "markup_or_json"
     assert noise_reason("Esta é uma frase normal sobre cabala e hermetismo. " * 10) is None
+
+
+# ---- generator v2b hooks (decision 2026-12-29T02:27:17Z) ----
+def test_nli_best_window_ignores_unrelated_contradiction():
+    from arcana.augcpt2 import nli_verdict
+    labs = [{"entailment": 0.9, "contradiction": 0.05}, {"entailment": 0.02, "contradiction": 0.95}]
+    assert nli_verdict(labs, "max", 0.5, 0.5) == "nli_contradiction"  # v1 behaviour kept as default
+    assert nli_verdict(labs, "best_window", 0.5, 0.5) is None
+
+
+def test_nli_best_window_still_drops_unsupported_and_contradicted():
+    from arcana.augcpt2 import nli_verdict
+    assert nli_verdict([{"entailment": 0.2, "contradiction": 0.3}], "best_window", 0.5, 0.5) == "nli_not_entailed"
+    assert nli_verdict([{"entailment": 0.3, "contradiction": 0.8}], "best_window", 0.5, 0.5) == "nli_contradiction"
+    assert nli_verdict([], "best_window", 0.5, 0.5) is None
+
+
+def test_starters_have_plural_demonstratives():
+    from arcana.augcpt2 import STARTERS
+    assert {"esses", "essas", "estes", "estas"} <= STARTERS
+
+
+def test_private_byline_names_blocked():
+    from arcana.augcpt2 import Ground, ground_rendering, private_names_in
+    names = private_names_in("Prof. Ana Lima Souza * notas. Por Joao Pedro Encantamento das velas")
+    assert "ana lima" in names and "joao pedro" in names
+    chunk = "Prof. Ana Lima Souza ensina que a vela branca serve para limpeza."
+    g = Ground(chunk, set())
+    r = ground_rendering("entry", "Ana Lima ensina que a vela branca serve para limpeza.", g, chunk_text=chunk,
+                         block_names=names)
+    assert r["dropped"] and r["dropped"][0][1] == "private_name"
+
+
+def test_source_lang_guess():
+    from arcana.augcpt2 import source_lang
+    assert source_lang("A luz é sempre unida e está presente") == "pt"
+    assert source_lang("Saturn ruleth over lead and the Moon") == "en"
+    assert source_lang("et per cussit Gloria Dei in Impiorum") == "la"

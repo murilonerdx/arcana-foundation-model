@@ -1,0 +1,60 @@
+{
+ "gate": "S-a",
+ "run": "arcana-qwen3_14b-cpt-k3proxyv2_rp30-lora128-s42",
+ "decision_ref": "results/decisions.jsonl director 2026-12-29T02:27:17Z",
+ "sheet": "HF arcana-eval-artifacts 11_EVALUATION/K3/pilot_v2_private/sa_sheet_short.jsonl (60 rows, text cut to 650 chars)",
+ "reviewer": "arcana-eval-auditor (LLM), read ~400-char summaries written by the main session",
+ "blinding_caveat": "summaries carried interpretive hints written by someone who had seen the labels; not fully blind",
+ "rule": {
+  "traditions_correct_min": 51,
+  "domain_false_positive_max": 3
+ },
+ "traditions_correct": {
+  "lenient": 47,
+  "strict": 45,
+  "without_acceptable_alternatives": 42
+ },
+ "acceptable_alternative_calls": [
+  "S-003",
+  "S-012",
+  "S-021",
+  "S-027",
+  "S-046"
+ ],
+ "tradition_wrong": [
+  "S-002",
+  "S-004",
+  "S-005",
+  "S-014",
+  "S-015",
+  "S-022",
+  "S-031",
+  "S-032",
+  "S-035",
+  "S-040",
+  "S-047",
+  "S-052",
+  "S-055"
+ ],
+ "domain_false_positives": {
+  "count": 2,
+  "rows": [
+   "S-017 OCR repetition",
+   "S-018 narrative fiction (likely)"
+  ],
+  "doubtful_not_counted": [
+   "S-005",
+   "S-012",
+   "S-002"
+  ]
+ },
+ "verdict": "FAIL",
+ "systematic": [
+  "72 angels (Shem ha-Mephorash) 4/5 mislabelled (enochiano x2, goetia, gnosticismo)",
+  "Dee diary / Heptarchia sent to grimorios_goetia",
+  "enochiano aggregate share looks right only because errors in both directions cancel",
+  "outro_esoterico avoided: chakra->hermetismo, autosuggestion->projecao_astral, New Age critique->thelema",
+  "domain filter misses OCR repetition and fiction"
+ ],
+ "note": "These 60 rows must not be used to re-test S-a after a classifier change (they informed the fix)."
+}

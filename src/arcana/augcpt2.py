@@ -153,7 +153,7 @@ def _wset(s: str) -> set[str]:
 # capitalised words that are not names to check (folded) [policy, extend on pilot]
 COMMON = set(STOP) | _wset("""deus deuses igreja ceu terra fogo agua ar sol lua universo natureza espirito alma criador
 senhor idade media renascimento antiguidade ocidente oriente tradicao magia pergunta resposta verbete licao""")
-STARTERS = _wset("""trata assim portanto segundo essa esse este esta isso isto ele ela eles elas para por quando como
+STARTERS = _wset("""trata assim portanto segundo essa esse este esta esses essas estes estas isso isto ele ela eles elas para por quando como
 embora alem tambem entre cada todo toda todos todas seu sua seus suas outro outra outros outras nesse nessa neste
 nesta desse dessa deste desta ao aos na no nas nos os as um uma uns umas ha existe existem qual quais quem onde
 porque sim nao muitos muitas alguns algumas ainda ja depois antes durante desde contudo entretanto porem logo
@@ -607,7 +607,40 @@ def _units(kind: str, payload) -> tuple[list[dict], str]:
     raise ValueError(kind)
 
 
-def ground_rendering(kind: str, payload, g: Ground, nli=None, chunk_text: str = "") -> dict:
+# ---- generator v2b hooks (decision 2026-12-29T02:27:17Z) ----
+# Private persons never enter a rendering, even when their name is in the source chunk: authors of course handouts,
+# students, any living non-public person. Published historical figures of the domain literature stay allowed.
+PRIVATE_NAMES: set[str] = set()           # folded names from --private-names
+_BYLINE = re.compile(r"(?:\bProf(?:essor|essora|\.)?|\bPor|\bAutor(?:a)?:?|\bby|©\s*\d{4}[^.\n]{0,40}?\bby)\s+"
+                     r"([A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wáéíóúâêôãõç'-]+(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wáéíóúâêôãõç'-]+){1,3})")
+SENT_LOG: list[dict] | None = None        # set to [] by --sentence-log; one row per evaluated unit
+_CUR = {"cid": None, "lang": None}
+_LANG = {"pt": re.compile(r"\b(que|não|para|como|uma|dos|das|com|são|pelo|sua|de|do|da|em|e|é|está|os|as)\b",
+                          re.IGNORECASE),
+         "en": re.compile(r"\b(the|and|of|that|with|from|which|is|are|to)\b", re.IGNORECASE),
+         "la": re.compile(r"\b(et|est|in|ad|cum|quod|non|sunt|per|qui|quae)\b", re.IGNORECASE)}
+
+
+def source_lang(text: str) -> str:
+    counts = {k: len(rx.findall(text)) for k, rx in _LANG.items()}
+    return max(counts, key=counts.get) if any(counts.values()) else "?"
+
+
+def private_names_in(text: str) -> set[str]:
+    """Byline names in a chunk (Prof. X Y, Por X Y, Autor: X Y, by X Y, (c) ... by X Y), folded. The capture can run
+    into a capitalised title word ("Por Nathy Rocha Encantamento"), so the first two words are blocked as well: a
+    rendering that names the person with first and last name is caught either way."""
+    out = set()
+    for m in _BYLINE.finditer(text or ""):
+        words = fold(m.group(1)).split()
+        out.add(" ".join(words))
+        if len(words) > 2:
+            out.add(" ".join(words[:2]))
+    return out
+
+
+def ground_rendering(kind: str, payload, g: Ground, nli=None, chunk_text: str = "",
+                     block_names: set[str] | None = None) -> dict:
     """Drop units whose sentences fail grounding (and NLI when given); drop the rendering when > 40% of its units go.
     Returns {"text": str|None, "units": n, "dropped": [(text, reason)], "reason": str|None}."""
     units, sep = _units(kind, payload)
@@ -618,6 +651,10 @@ def ground_rendering(kind: str, payload, g: Ground, nli=None, chunk_text: str = 
     kept, dropped = [], []
     for u in units:
         reason = None
+        if block_names:
+            ut = fold(u["text"])
+            if any(n and n in ut for n in block_names):
+                reason = "private_name"
         for e in u.get("ents", []):
             if fold(e) not in fold(u["text"]):
                 reason = "relation_missing_entity"
@@ -632,11 +669,17 @@ def ground_rendering(kind: str, payload, g: Ground, nli=None, chunk_text: str = 
             if reason:
                 break
             reason = sentence_issue(s, g, render_lower)
+        lexical = reason
+        nli_reason = "not_run"
         if reason is None and nli is not None:
             # framed misconceptions state a false belief on purpose; questions assert nothing
             checks = [s for s in u["sents"] if not FRAMED.search(s) and not s.rstrip().endswith("?")]
             if checks:
                 reason = next((r for r in nli.issues(checks, chunk_text) if r), None)
+                nli_reason = reason
+        if SENT_LOG is not None:
+            SENT_LOG.append({"cid": _CUR["cid"], "src_lang": _CUR["lang"], "kind": kind, "unit": u["text"],
+                             "lexical": lexical, "nli": nli_reason})
         if reason:
             dropped.append((u["text"], reason))
         else:
@@ -682,6 +725,25 @@ def copy_check(text: str, source: str, tier: str) -> tuple[bool, dict]:
     return ok, {"lcs_words": run, "ngram8_ratio": round(share, 4)}
 
 
+def nli_verdict(labs: list[dict], agg: str, min_entail: float, max_contra: float) -> str | None:
+    """Turn per-window NLI scores into a sentence verdict.
+    max (v1): max entailment and max contradiction over ALL windows, contradiction tested first - any unrelated window
+      can veto a sentence (70% of the pilot's NLI drops were correct sentences, decision 2026-12-29T02:27:17Z).
+    best_window (v2b): take the window that entails the sentence best; drop as not-entailed if that score is below
+      min_entail, as contradiction only if the SAME window's contradiction score reaches max_contra (SummaC-style).
+      Thresholds are unchanged."""
+    if not labs:
+        return None
+    if agg == "best_window":
+        best = max(labs, key=lambda d: d.get("entailment", 0.0))
+        if best.get("entailment", 0.0) < min_entail:
+            return "nli_contradiction" if best.get("contradiction", 0.0) >= max_contra else "nli_not_entailed"
+        return None
+    ent = max(d.get("entailment", 0.0) for d in labs)
+    con = max(d.get("contradiction", 0.0) for d in labs)
+    return "nli_contradiction" if con >= max_contra else "nli_not_entailed" if ent < min_entail else None
+
+
 class NLIFilter:
     """Optional sentence-level NLI (SummaC-style) on the Colab GPU. Lazy import: never loaded in dry-run or tests."""
 
@@ -692,6 +754,8 @@ class NLIFilter:
         self.pipe = pipeline("text-classification", model=model, top_k=None, device=0 if torch.cuda.is_available() else -1)
         self.min_entail, self.max_contra, self.batch = min_entail, max_contra, batch
 
+    agg = "max"  # set from --nli-agg; "max" is the v1 behaviour
+
     def issues(self, hyps: list[str], premise_text: str) -> list[str | None]:
         ss = sentences(premise_text)
         windows = [" ".join(ss[i:i + 2]) for i in range(max(1, len(ss) - 1))] or [premise_text]
@@ -699,12 +763,9 @@ class NLIFilter:
         scores = self.pipe(pairs, batch_size=self.batch, truncation=True)
         out = []
         for i, _ in enumerate(hyps):
-            ent = con = 0.0
-            for res in scores[i * len(windows):(i + 1) * len(windows)]:
-                lab = {r["label"].lower(): r["score"] for r in res}
-                ent, con = max(ent, lab.get("entailment", 0.0)), max(con, lab.get("contradiction", 0.0))
-            out.append("nli_contradiction" if con >= self.max_contra else
-                       "nli_not_entailed" if ent < self.min_entail else None)
+            labs = [{r["label"].lower(): r["score"] for r in res}
+                    for res in scores[i * len(windows):(i + 1) * len(windows)]]
+            out.append(nli_verdict(labs, self.agg, self.min_entail, self.max_contra))
         return out
 
 
@@ -821,11 +882,13 @@ def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str],
     extra = {fold(t) for t in re.findall(r"\w+", trad_label(c["_other"]))} if c.get("_other") else set()
     g = Ground(c["text"], set(alias_tokens) | extra)
     cid = chunk_id(c)
+    _CUR["cid"], _CUR["lang"] = cid, source_lang(c["text"])
+    block = (PRIVATE_NAMES | private_names_in(c["text"])) if (PRIVATE_NAMES or GEN_V2.get("private")) else set()
     data = dict(entry["data"])
     if probe is not None and isinstance(data.get("qa"), list) and len(data["qa"]) >= 3:
         qa = list(data["qa"])
         held = qa.pop(probe_index(cid, len(qa)))
-        r = ground_rendering("qa", [held], g, nli=nli, chunk_text=c["text"])
+        r = ground_rendering("qa", [held], g, nli=nli, chunk_text=c["text"], block_names=block)
         kw = probe_keywords(held.get("resposta", ""), c["text"])
         if r["reason"] is None and not r["dropped"] and len(kw) >= 2:
             probe.append({"id": f"probe-{cid}", "src": f"cid:{cid}", "question": held["pergunta"],
@@ -835,8 +898,8 @@ def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str],
         else:
             why["probe_candidate_rejected"] += 1
     for kind, payload in data.items():
-        r = ground_rendering(kind, payload, g, nli=nli, chunk_text=c["text"])
-        dec = {"kind": kind, "units": r["units"], "dropped": [(t[:200], why_) for t, why_ in r["dropped"]]}
+        r = ground_rendering(kind, payload, g, nli=nli, chunk_text=c["text"], block_names=block)
+        dec = {"kind": kind, "units": r["units"], "dropped": [(t, why_) for t, why_ in r["dropped"]]}
         why["units_dropped"] += len(r["dropped"])
         reason, metrics = r["reason"], {}
         text = r["text"]
@@ -973,6 +1036,12 @@ def run(a, backend=None) -> int:
         raise SystemExit(f"--per-chunk-renderings must be 1..{len(KINDS)}")
     kinds = KINDS[:a.per_chunk_renderings]
     GEN_V2["on"] = bool(a.gen_v2)
+    GEN_V2["private"] = bool(a.private_names)
+    if a.private_names and Path(a.private_names).exists():
+        PRIVATE_NAMES.update(fold(x.strip()) for x in guard_path(Path(a.private_names)).read_text(encoding="utf-8")
+                             .splitlines() if x.strip() and not x.startswith("#"))
+    global SENT_LOG
+    SENT_LOG = [] if a.sentence_log else None
     if a.no_contrast:
         kinds = tuple(k for k in kinds if k != "contrast")
     full = not a.dry_run and not a.pilot
@@ -1006,6 +1075,16 @@ def run(a, backend=None) -> int:
     tiers = {chunk_id(c): tier_of(c, catalog, year) for c in ok}
     ok, drop_dup = dedupe(ok, blockers, tiers, a.dedup_threshold)
     drop_sel.update(drop_dup)
+    if a.exclude_selection:  # fresh pool: drop every chunk already used by earlier selections or caches
+        used = set()
+        for fp in a.exclude_selection:
+            for ln in guard_path(Path(fp)).open(encoding="utf-8"):
+                if ln.strip():
+                    used.add(str(json.loads(ln).get("cid", "")))
+        before = len(ok)
+        ok = [c for c in ok if chunk_id(c) not in used]
+        drop_sel["excluded_used_chunks"] += before - len(ok)
+        print("CPT_K3_EXCLUDE " + json.dumps({"used_ids": len(used), "dropped": before - len(ok)}), flush=True)
     if a.categories:
         want = {norm_cat(x.strip()) for x in a.categories.split(",") if x.strip()}
         before = len(ok)
@@ -1051,6 +1130,8 @@ def run(a, backend=None) -> int:
     cache = load_cache(cache_p)
     _, gen = generate(sel, cache, cache_p, kinds, a, backend)
     nli = NLIFilter(a.nli_model) if a.nli_model else None
+    if nli is not None:
+        nli.agg = a.nli_agg
 
     drops, recs, review = Counter(), [], []
     probe = [] if a.probe else None
@@ -1118,6 +1199,10 @@ def run(a, backend=None) -> int:
                "share": round(len(kept_cids) / max(1, len(sel)), 4)}
         s_c["pass"] = s_c["share"] >= 0.40
         print("CPT_K3_SC " + json.dumps(s_c), flush=True)
+        if SENT_LOG is not None:
+            with (out / "sentence_log.jsonl").open("w", encoding="utf-8") as f:
+                f.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in SENT_LOG)
+            print(f"CPT_K3_SENTLOG {len(SENT_LOG)}", flush=True)
         man = {"mode": "pilot", "chunks": len(sel), "kept_renderings": dict(Counter(r["kind"] for r in syn)),
                "S_c": s_c, "gen_v2": bool(a.gen_v2), "no_contrast": bool(a.no_contrast),
                "drop_reasons": dict(drops), "measured": measured, "plan": plan, "args": vars(a),
@@ -1211,6 +1296,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="jsonl {cid, domain, tradition, confidence} from arcana.k3classify: drops non-domain chunks and "
                          "supplies the tradition labels for the D1 cap")
     ap.add_argument("--write-selection", default=None, help="write the selected chunk ids (and texts) to this jsonl")
+    ap.add_argument("--nli-agg", choices=["max", "best_window"], default="max",
+                    help="NLI aggregation over source windows; best_window is v2b (decision 2026-12-29T02:27:17Z)")
+    ap.add_argument("--exclude-selection", nargs="*", default=[],
+                    help="jsonl files with a cid field (selections, gen caches): those chunks are never selected")
+    ap.add_argument("--private-names", default=None,
+                    help="file of private person names (one per line) never allowed in a rendering; byline names found "
+                         "in each chunk are blocked too")
+    ap.add_argument("--sentence-log", action="store_true",
+                    help="pilot: write sentence_log.jsonl with the lexical and NLI decision of every evaluated unit")
     ap.add_argument("--per-doc-min", type=int, default=5)
     ap.add_argument("--per-doc-frac", type=float, default=0.05, help="per-doc cap = max(min, frac * doc chunks)")
     ap.add_argument("--min-quality", type=float, default=0.75)
