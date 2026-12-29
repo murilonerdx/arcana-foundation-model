@@ -122,7 +122,7 @@ def cmd_build(a) -> int:
     if a.private_names and Path(a.private_names).exists():
         private = {x.strip() for x in Path(a.private_names).read_text(encoding="utf-8").splitlines()
                    if x.strip() and not x.startswith("#")}
-    items = build_items(chunks, a.seed, private)
+    items = build_items(chunks, a.seed, private, per_doc=a.per_doc)
     for sp in ("dev", "test"):
         write_jsonl(out / f"cloze_{sp}.jsonl", [x for x in items if x["split"] == sp])
     write_jsonl(out / "cloze_all_test.jsonl", [x for x in items if x["split"] == "test"])
@@ -130,7 +130,8 @@ def cmd_build(a) -> int:
            **{f"{sp}_{sub}": sum(x["split"] == sp and x["subset"] == sub for x in items)
               for sp in ("dev", "test") for sub in ("in", "out")},
            "test_docs": len({x["doc"] for x in items if x["split"] == "test"}),
-           "numeric_answers": sum(x["answer"].isdigit() for x in items), "seed": a.seed}
+           "numeric_answers": sum(x["answer"].isdigit() for x in items), "seed": a.seed,
+           "per_doc": a.per_doc, "ruler_version": 1 if a.per_doc == 5 else 2}
     (out / "cloze_manifest.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
     print("ENOCLOZE_BUILD " + json.dumps(rep), flush=True)
     return 0
@@ -231,6 +232,7 @@ def main(argv=None) -> int:
     b.add_argument("--out-dir", required=True)
     b.add_argument("--seed", type=int, default=42)
     b.add_argument("--private-names", default=None)
+    b.add_argument("--per-doc", type=int, default=5, help="5 = ruler v1; 30 = ruler v2 (decisions.jsonl line 27)")
     sh = sub.add_parser("sheet")
     sh.add_argument("--cloze-dir", required=True, help="final cloze dir (after enocorpus tout)")
     sh.add_argument("--out", required=True)
