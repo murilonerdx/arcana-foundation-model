@@ -64,10 +64,10 @@ import hashlib, json, sys
 from pathlib import Path
 out = Path(sys.argv[1]); rep = json.load(open(sys.argv[2]))
 rows = [json.loads(l) for l in (out / "train.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
-pre = {json.loads(l)["src"] for l in (out / "train.predecontam.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()}
+pre = [json.loads(l) for l in (out / "train.predecontam.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-man["D2"] = {"removed_records": len(pre) - len({r["src"] for r in rows}),
-             "removed_domain": sum(1 for s in pre if s.startswith("cid:")) - sum(1 for r in rows if r["kind"] == "raw_chunk"),
+dom = lambda rs: sum(1 for r in rs if r.get("kind") == "raw_chunk")  # replay records carry no "src"
+man["D2"] = {"removed_records": len(pre) - len(rows), "removed_domain": dom(pre) - dom(rows),
              "report": {k: v for k, v in rep.items() if isinstance(v, (int, float, str))}}
 man["final_train_records"] = len(rows)
 man["final_train_sha256"] = hashlib.sha256((out / "train.jsonl").read_bytes()).hexdigest()
