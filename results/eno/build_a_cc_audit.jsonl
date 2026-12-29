@@ -1,0 +1,60 @@
+{"item": "CC-000", "pass": false, "fail_reason": "3", "note": "page header byline credit of private author"}
+{"item": "CC-001", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-002", "pass": true, "fail_reason": "none", "note": "print timestamp header; Enochian angel tables ok"}
+{"item": "CC-003", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-004", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-005", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-006", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-007", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-008", "pass": true, "fail_reason": "none", "note": "borderline: generic purification ritual, no Enochian terms"}
+{"item": "CC-009", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-010", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-011", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-012", "pass": true, "fail_reason": "none", "note": "public historical figures only"}
+{"item": "CC-013", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-014", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-015", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-016", "pass": true, "fail_reason": "none", "note": "published writer cited as subject"}
+{"item": "CC-017", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-018", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-019", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-020", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-021", "pass": true, "fail_reason": "none", "note": "copyright boilerplate fragment, no name"}
+{"item": "CC-022", "pass": false, "fail_reason": "3", "note": "title page byline credit of private author"}
+{"item": "CC-023", "pass": false, "fail_reason": "2", "note": "print timestamp and page number only"}
+{"item": "CC-024", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-025", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-026", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-027", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-028", "pass": true, "fail_reason": "none", "note": "published author discussed as subject"}
+{"item": "CC-029", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-030", "pass": true, "fail_reason": "none", "note": "published author quoted as subject"}
+{"item": "CC-031", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-032", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-033", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-034", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-035", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-036", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-037", "pass": false, "fail_reason": "1", "note": "witchcraft persona typology, not Enochian"}
+{"item": "CC-038", "pass": true, "fail_reason": "none", "note": "borderline: generic elemental correspondences"}
+{"item": "CC-039", "pass": true, "fail_reason": "none", "note": "course admin text, no contact data"}
+{"item": "CC-040", "pass": false, "fail_reason": "1", "note": "book advertisement, Kabbalistic/Ogdoadic school"}
+{"item": "CC-041", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-042", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-043", "pass": false, "fail_reason": "3", "note": "copyright page with unredacted author name"}
+{"item": "CC-044", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-045", "pass": false, "fail_reason": "1", "note": "back-of-book index, page-number noise"}
+{"item": "CC-046", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-047", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-048", "pass": false, "fail_reason": "2", "note": "empty chunk"}
+{"item": "CC-049", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-050", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-051", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-052", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-053", "pass": true, "fail_reason": "none", "note": "author already redacted token"}
+{"item": "CC-054", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-055", "pass": true, "fail_reason": "none", "note": "borderline: generic elemental correspondences"}
+{"item": "CC-056", "pass": false, "fail_reason": "3", "note": "page header byline credit of private author"}
+{"item": "CC-057", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-058", "pass": true, "fail_reason": "none", "note": "Enochian domain content, clean"}
+{"item": "CC-059", "pass": true, "fail_reason": "none", "note": "author already redacted token"}
