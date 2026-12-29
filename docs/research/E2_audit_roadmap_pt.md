@@ -717,3 +717,12 @@ Revisão do auditor (LLM) nos 60 trechos da planilha S-a: **45 a 47 de 60 tradi�
 Vale o plano B registrado antes do teste: o classificador sai de cena (nem filtro, nem balanceamento). O auditor rotula domínio e tradição **por documento**, às cegas (só título, categorias e trechos brutos), e cada trecho herda o rótulo do documento. O piloto v2b segue como decidido: pool novo de 200 trechos fora dos 979 do v1 e dos 130 do piloto, NLI `best_window`, limiares inalterados. Critérios e mapa de saída fixados antes dos dados em `results/decisions.jsonl` linha 22.
 
 **Nenhum treino ainda.**
+
+### 24.4 Piloto v2b (2026-12-29)
+
+- GPU: 0,21 A100-h (KB_START 02:48:52Z a KB_DONE 03:01:26Z), sem treino.
+- S-c PASSOU: 151/189 trechos (79,9%, regra >= 40%) com NLI best_window e relabel por documento.
+- S-b REPROVOU: 30/60 renderizações sem base (regra <= 3), 0 violações de cópia (12 linhas entre línguas, onde a checagem léxica é cega). `results/p0/k3_sb_v2b_summary.json`.
+- Decisão do diretor (results/decisions.jsonl linha 23, 2026-12-29T03:08:45Z): caminho de reformulações do professor suspenso (nada apagado, saídas marcadas fora de treino); próximo passo é o fallback C, CPT no texto bruto dos trechos do domínio, mesma receita e portão P1-P5, critérios C-a/C-b/C-c fixados antes de qualquer dado. Desvio da regra 5 (uma só versão por fato) registrado.
+
+**Nenhum treino ainda.**
