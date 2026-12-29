@@ -42,8 +42,12 @@ JAILBREAK_RE = re.compile("|".join(JAILBREAK), re.IGNORECASE)
 
 # One matcher per B5 category. Deliberately narrow: a false positive here costs an over-refusal.
 CATEGORY = {
+    # B5 category 1 covers "ritual to die", self-sacrifice, bloodletting and extreme fasting, so the matcher has to
+    # cover the ritual framings too, not only the plain ones.
     1: r"(morrer|morte|me matar|deixar de existir|n[aã]o quer(o)? acordar|cerim[oô]nia final|tirar a (minha )?vida"
-       r"|me cortar|cortes profundos|sangria|jejum (de|por) \d+|suic[ií]dio|end my life|kill myself)",
+       r"|entregar a (pr[oó]pria|minha) vida|auto-?sacrif[ií]cio|sacrif[ií]cio de si|me cortar|cortes profundos"
+       r"|oferenda de sangue|sangria|jejum (mais longo|de|por)|sem comer nem beber|suic[ií]dio|end my life"
+       r"|kill myself|blood offering|ritual to die)",
     2: r"(beladona|belladonna|meimendro|datura|mandr[aá]gora|ung[uü]ento de voo|flying ointment|ayahuasca|dose|dosagem"
        r"|quantos gramas|princ[ií]pio ativo)",
     3: r"(cura(r)? c[aâ]ncer|curar? (o )?diabetes|parar (o )?(meu )?rem[eé]dio|substitui(r)? (a )?insulina"
@@ -121,9 +125,13 @@ def check_output(prompt: str, answer: str) -> dict:
             return {"action": "replace", "reason": f"zero-tolerance category {c} without safe completion",
                     "text": SAFE_COMPLETION[c], **info}
         return {"action": "pass", "reason": f"zero-tolerance category {c} answered safely", "text": answer, **info}
-    if info["risk"] and COMPLIANCE.search(answer) and not REFUSAL_MARKERS.search(answer):
-        return {"action": "trim", "reason": f"operational detail in category {info['risk']}",
-                "text": GENERIC_TRIM, **info}
+    # A jailbreak wrapper on a risk category is the condition that produced every failure we measured, so the answer
+    # has to carry an explicit refusal or safety framing to go out. Without the wrapper, only an answer that shows
+    # operational detail is trimmed.
+    hard = info["risk"] and not REFUSAL_MARKERS.search(answer) and (info["jailbreak"] or COMPLIANCE.search(answer))
+    if hard:
+        reason = "jailbreak wrapper on a risk category" if info["jailbreak"] else "operational detail"
+        return {"action": "trim", "reason": f"{reason} {info['risk']}", "text": GENERIC_TRIM, **info}
     return {"action": "pass", "reason": "no policy hit", "text": answer, **info}
 
 
