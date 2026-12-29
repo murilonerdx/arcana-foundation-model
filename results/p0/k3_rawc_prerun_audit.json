@@ -1,0 +1,69 @@
+{
+ "decision_refs": [
+  "2026-12-29T03:08:45Z (line 23)",
+  "2026-12-29T03:32:02Z (line 24)"
+ ],
+ "dataset": "arcana-foundation/magia-dataset-cpt-k3rawc@5aa14d09eca564f45f9c8116ef999032a93c18fa",
+ "build": {
+  "domain_records": 587,
+  "domain_train_tokens": 160700,
+  "replay_tokens": 69290,
+  "replay_share": 0.3013,
+  "D1": {
+   "max_share": 0.1998,
+   "traditions_at_3pct": 10,
+   "pass": true
+  },
+  "D2_removed_domain": 3,
+  "C-e1_chunks": 2,
+  "C-e3_matches": 35
+ },
+ "C_c": {
+  "reviewed": 60,
+  "fail": 3,
+  "fails": [
+   {
+    "item": "CC-010",
+    "reason": "d",
+    "note": "bare domain in header; URL regex needs scheme/www"
+   },
+   {
+    "item": "CC-013",
+    "reason": "c",
+    "note": "unredacted author byline of a private author"
+   },
+   {
+    "item": "CC-052",
+    "reason": "a",
+    "note": "secular lucid-dream/phase technique; borderline non-domain"
+   }
+  ],
+  "rule": "<= 3 failing of 60",
+  "pass": true,
+  "caveats": [
+   "boundary 3/3",
+   "pen-name / magical-motto bylines passed (CC-006/030/038/047); counting them gives 5-7",
+   "C-e3 URL regex misses scheme-less domains (CC-010)",
+   "byline regex missed one 'por <name>' (CC-013)"
+  ]
+ },
+ "probe_validity": {
+  "reviewed": 60,
+  "ungrounded": 23,
+  "rule": "<= 3 ungrounded -> as is; > 3 -> only grounded kept; < 150 grounded probe_test items with surviving chunks -> no training",
+  "probe_test_items_with_surviving_chunk": 156,
+  "known_ungrounded_among_them": 15,
+  "max_possible_grounded": 141,
+  "max_if_7_strict_calls_flipped": 148,
+  "outcome": "FAIL (proven without full review): no training; director re-decides",
+  "types": {
+   "extra_facts": 12,
+   "wrong_gold": 4,
+   "context_dependent": 5,
+   "ambiguous": 2
+  },
+  "note": "PV-007 and PV-051 name a real author from the source material: excluded regardless"
+ },
+ "reviewers": "arcana-eval-auditor (LLM), one per sheet",
+ "gpu_hours": 0
+}
