@@ -180,6 +180,92 @@ def cmd_d3sheet(a) -> int:
     return 0
 
 
+def _parts(lines: list[str], items: list[str], max_bytes: int, stem: str, out: Path) -> list[dict]:
+    """Pack lines into as few balanced parts as fit under max_bytes (the browser tool cuts a page at 64 KB)."""
+    import hashlib
+    import math
+    total = sum(len(ln.encode("utf-8")) for ln in lines)
+    target = total / max(1, math.ceil(total / max_bytes))
+    parts, cur, size = [], [], 0
+    for ln, it in zip(lines, items):
+        b = len(ln.encode("utf-8"))
+        if cur and (size + b > max_bytes or size >= target):
+            parts.append(cur)
+            cur, size = [], 0
+        cur.append((ln, it))
+        size += b
+    if cur:
+        parts.append(cur)
+    man = []
+    for j, part in enumerate(parts, 1):
+        data = "".join(ln for ln, _ in part)
+        name = f"{stem}_part{j}.jsonl"
+        (out / name).write_text(data, encoding="utf-8")
+        man.append({"file": name, "rows": len(part), "items": [i for _, i in part],
+                    "bytes": len(data.encode("utf-8")), "sha256": hashlib.sha256(data.encode("utf-8")).hexdigest()})
+    return man
+
+
+def cmd_relabel_sheet(a) -> int:
+    """Per-document relabel sheet (director decision 2026-12-29T02:35:12Z, after S-a failed): one row per document of
+    the selection with its title and up to `excerpts` raw excerpts of at most `excerpt_chars` characters, seeded.
+    Stricter than the decision's wording: the corpus folder categories are left out too, because they ARE the keyword
+    strata that mislabelled the v1 corpus. No classifier output, no annotations. Private material: never committed."""
+    import random
+    sel = read_jsonl(Path(a.selection))
+    by_doc: dict[str, list[dict]] = {}
+    for r in sel:
+        by_doc.setdefault(str(r.get("doc_id")), []).append(r)
+    rnd = random.Random(a.seed)
+    rows = []
+    for i, (doc, rs) in enumerate(sorted(by_doc.items())):
+        pick = rnd.sample(rs, min(a.excerpts, len(rs)))
+        rows.append({"item": f"DOC-{i:03d}", "doc_id": doc, "title": rs[0].get("title") or "?", "chunks": len(rs),
+                     "excerpts": [" ".join(str(x["text"]).split())[:a.excerpt_chars] for x in pick]})
+    out = Path(a.out_dir)
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f"{out} is not empty: never overwrite, use a new dir")
+    out.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(x, ensure_ascii=False) + "\n" for x in rows]
+    (out / "relabel_sheet.jsonl").write_text("".join(lines), encoding="utf-8")
+    man = {"docs": len(rows), "chunks": len(sel), "excerpts": a.excerpts, "excerpt_chars": a.excerpt_chars,
+           "seed": a.seed, "parts": _parts(lines, [x["item"] for x in rows], a.max_part_bytes, "relabel", out)}
+    (out / "relabel_manifest.json").write_text(json.dumps(man, indent=1), encoding="utf-8")
+    print("K3_RELABEL_SHEET " + json.dumps({"docs": len(rows), "chunks": len(sel),
+                                            "parts": [(p["rows"], p["bytes"]) for p in man["parts"]]}), flush=True)
+    return 0
+
+
+def cmd_relabel_expand(a) -> int:
+    """Expand per-document labels ({"doc_id", "domain": "yes"|"no"|"unknown", "tradition", "multi"}) to the cid-level
+    --domain-labels file augcpt2 reads. Only domain "yes" becomes domain=True; every document of the selection must be
+    labelled (fail closed), and every tradition must be a TAXONOMY key."""
+    from .k3classify import TAXONOMY
+    labels = {str(x["doc_id"]): x for x in read_jsonl(Path(a.labels))}
+    sel = read_jsonl(Path(a.selection))
+    missing = sorted({str(r.get("doc_id")) for r in sel} - set(labels))
+    if missing:
+        raise SystemExit(f"{len(missing)} documents of the selection have no label, e.g. {missing[:3]}")
+    bad = [d for d, x in labels.items() if x.get("domain") == "yes" and x.get("tradition") not in TAXONOMY]
+    if bad:
+        raise SystemExit(f"tradition not in TAXONOMY for {bad[:3]}")
+    out = Path(a.out)
+    if out.exists():
+        raise SystemExit(f"{out} exists: never overwrite")
+    n_yes = 0
+    with out.open("w", encoding="utf-8") as f:
+        for r in sel:
+            x = labels[str(r.get("doc_id"))]
+            yes = x.get("domain") == "yes"
+            n_yes += yes
+            f.write(json.dumps({"cid": r["cid"], "doc_id": r.get("doc_id"), "domain": yes,
+                                "tradition": x.get("tradition") if yes else "nenhuma",
+                                "multi": bool(x.get("multi")), "source": "doc_relabel"}, ensure_ascii=False) + "\n")
+    print("K3_RELABEL_EXPAND " + json.dumps({"chunks": len(sel), "domain_chunks": n_yes, "docs": len(labels)}),
+          flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -209,10 +295,22 @@ def main(argv=None) -> int:
     v.add_argument("--max-part-bytes", type=int, default=58000)
     v.add_argument("--exclude", nargs="*", default=[], help="earlier sheets whose renderings must not be reused")
     v.add_argument("--seed", type=int, default=42)
+    rs = sub.add_parser("relabel_sheet")
+    rs.add_argument("--selection", required=True)
+    rs.add_argument("--out-dir", required=True)
+    rs.add_argument("--excerpts", type=int, default=2)
+    rs.add_argument("--excerpt-chars", type=int, default=650)
+    rs.add_argument("--max-part-bytes", type=int, default=56000)
+    rs.add_argument("--seed", type=int, default=42)
+    rx = sub.add_parser("relabel_expand")
+    rx.add_argument("--selection", required=True)
+    rx.add_argument("--labels", required=True)
+    rx.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
         return {"heldout": cmd_heldout, "evalset": cmd_evalset, "d3sample": cmd_d3sample,
-                "d3sheet": cmd_d3sheet}[a.cmd](a)
+                "d3sheet": cmd_d3sheet,
+                "relabel_sheet": cmd_relabel_sheet, "relabel_expand": cmd_relabel_expand}[a.cmd](a)
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
