@@ -1109,7 +1109,17 @@ def run(a, backend=None) -> int:
                 "kept_tokens_per_chunk_est": round(est_tokens(sum(len(rec_text(r)) for r in recs)) / max(1, len(sel)), 1)}
     if a.pilot:
         write_review(out, review)
+        # generator v2 pilot: the KEPT renderings feed the D3 v2 sheet and gate S-c (share of chunks keeping >= 1)
+        with (out / "pilot_kept.jsonl").open("w", encoding="utf-8") as f:
+            f.writelines(json.dumps({**({"messages": r["messages"]} if "messages" in r else {"text": r["text"]}),
+                                     "src": r["src"], "kind": r["kind"]}, ensure_ascii=False) + "\n" for r in syn)
+        kept_cids = {str(r.get("src", "")).split(":", 1)[-1] for r in syn if r.get("kind") != "source_pd"}
+        s_c = {"pilot_chunks": len(sel), "chunks_keeping_one": len(kept_cids),
+               "share": round(len(kept_cids) / max(1, len(sel)), 4)}
+        s_c["pass"] = s_c["share"] >= 0.40
+        print("CPT_K3_SC " + json.dumps(s_c), flush=True)
         man = {"mode": "pilot", "chunks": len(sel), "kept_renderings": dict(Counter(r["kind"] for r in syn)),
+               "S_c": s_c, "gen_v2": bool(a.gen_v2), "no_contrast": bool(a.no_contrast),
                "drop_reasons": dict(drops), "measured": measured, "plan": plan, "args": vars(a),
                "prompt_version": PROMPT_VERSION}
         (out / "manifest_pilot.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
