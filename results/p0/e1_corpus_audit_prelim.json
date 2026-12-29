@@ -1,0 +1,16 @@
+{
+  "check": "B readout (non-gating, decision 2026-12-29T01:54:17Z): is teacher-corpus quality a credible confound for E1's false Enochian attributions?",
+  "corpus": "probe_eno_v1 train.jsonl (the E1 training corpus), sheet built by arcana.k3prep d3sheet (12 rows per kind, full source chunks)",
+  "status": "PRELIMINARY",
+  "reviewer": "main session (LLM), NOT blinded, one reader; rows 000-035 of a 72-row sheet (part 1 of 2). Part 2 not reviewed: the browser tool returned part 1 inline and it could not be handed to the auditor as a file.",
+  "pre_registered_readout": ">= 20% ungrounded or >= 5% false attribution -> credible confound; <= 5% ungrounded -> does not explain E1; otherwise inconclusive",
+  "counts_36_rows": {"ungrounded_or_embellished": 15, "false_attribution": 2, "non_domain": 3, "grounded_or_minor": 16},
+  "rates": {"ungrounded_including_false_attribution": "17/36 = 47%", "false_attribution": "2/36 = 5.6%", "non_domain": "3/36 = 8.3%"},
+  "false_attributions": [
+    "a Goetic president (Camio) described as an 'Enochian daemon'; the source presents a Goetia spirit",
+    "Venusian 'hybrid entities' described as following 'the typical structure of Enochian hybrid entities'; the source never says Enochian"
+  ],
+  "reading": "Both pre-registered thresholds are exceeded, and both false attributions INSERT 'Enochian' where the source does not support it - the exact behaviour E1 showed after training. Teacher-corpus quality is a credible confound for E1's failure. Preliminary: non-blind, one reader, 36 of 72 rows; a blinded review of the full sheet would firm it up.",
+  "non_domain_examples": "physics (relativity), two self-help passages",
+  "consequence": "supports the generator v2 fixes; does not change the next step"
+}
