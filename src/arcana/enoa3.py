@@ -1,4 +1,4 @@
-"""Enochian corpus build A3 (decisions.jsonl line 30).
+"""Enochian corpus build A3 (decisions.jsonl line 30; attempt 2 = A3b per line 31: whole-word adverts, anchored credit lines).
 
 A3 = build A2 + mechanical rules R6-R9, then R4 again. A2 and A are read only.
 Rules are fixed before the seed-44 C-c sample is drawn.
@@ -25,8 +25,9 @@ from .rawcorpus import count_tokens
 
 _CAPW = r"[A-ZÀ-Ý][\w'’.-]*"
 R6_NAME = re.compile(r"\b(?:Frater|Soror|Fr\.)\s+" + _CAPW + r"(?:\s+" + _CAPW + r"){0,2}")
-R6_CREDIT = re.compile(r"^[^\n]*\b(tradu[çc][ãa]o|traduzido por|translated by|translator|tradutor|edited by|editado por|"
-                       r"revisado por|revis[ãa]o de texto|nota d[eo] tradutor|translator'?s note)\b[^\n]*\n?", re.IGNORECASE | re.MULTILINE)
+R6_CREDIT = re.compile(r"^[ \t]*(?i:tradu[çc][ãa]o|traduzido por|tradutor|translated by|translator|edited by|"
+                       r"editado por|revisado por|revis[ãa]o de texto)[ \t]*(?:(?i::|de\b|por\b|by\b))?[ \t]*"
+                       r"[A-ZÀ-Ý][^\n]*\n?", re.MULTILINE)
 R7_SURNAME = re.compile(r"(\[autor\])\s+[A-ZÀ-Ý][a-zà-ÿ]{2,}(?:\s+[A-ZÀ-Ý][a-zà-ÿ]{2,})?")
 R8_CITATION = re.compile(r"^[^\n]*\b[A-ZÀ-Ý][a-zà-ÿ]+,\s+[A-ZÀ-Ý][a-zà-ÿ]+\.?,?\s+[^.\n]{3,80}\.\s*(?:\(?\d{4}|[A-ZÀ-Ý][a-zà-ÿ]+:)"
                          r"[^\n]*\n?", re.MULTILINE)
@@ -34,10 +35,11 @@ R8_ISBN = re.compile(r"^[^\n]*\bISBN\b[^\n]*\n?", re.IGNORECASE | re.MULTILINE)
 R9_HR = re.compile(r"<hr\s*/?>", re.IGNORECASE)
 ADVERTS = ("Neste livro", "Você aprenderá", "Voce aprendera", "In this book you", "Order now", "Compre", "Adquira já",
            "Garanta já", "available from", "disponível em nossa loja")
-R9_ADVERT = re.compile("|".join(re.escape(a) for a in ADVERTS), re.IGNORECASE)
+R9_ADVERT = re.compile("|".join(r"\b" + re.escape(a) + r"\b" for a in ADVERTS), re.IGNORECASE)
 MIN_CHARS = 80
 TOKEN_GUARD = 0.05
-SCAN = {"frater": R6_NAME, "autor_surname": R7_SURNAME, "citation": R8_CITATION, "hr": re.compile(r"(<hr\s*/?>\s*){1,}", re.IGNORECASE)}
+SCAN = {"frater": R6_NAME, "autor_surname": R7_SURNAME, "citation": R8_CITATION, "hr": re.compile(r"(<hr\s*/?>\s*){1,}", re.IGNORECASE),
+        "advert": R9_ADVERT}
 
 
 def clean_a3(text: str) -> tuple[str | None, str | None, Counter]:
@@ -69,6 +71,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     lex = load_lexicon(a.lexicon)
     strips, drops, lex_dropped = Counter(), Counter(), 0
+    advert_hits, r4_split, lex_list = Counter(), Counter(), []
     man: dict = {"rules": "R6-R9 + R4 (decisions.jsonl line 30)", "source": str(src)}
     for split in ("train", "val"):
         rows, keep = read_jsonl(src / f"{split}.jsonl"), []
@@ -77,7 +80,14 @@ def main() -> int:
             strips.update(c)
             if why:
                 drops[why] += 1
-                lex_dropped += has_lexicon_term(str(r["text"]), lex)
+                if why == "R9b_advert":
+                    advert_hits.update(a for a in ADVERTS
+                                       if re.search(r"\b" + re.escape(a) + r"\b", str(r["text"]), re.IGNORECASE))
+                if why == "R4_short":
+                    r4_split["already_short" if len(str(r["text"]).strip()) < MIN_CHARS else "emptied_by_strip"] += 1
+                if has_lexicon_term(str(r["text"]), lex):
+                    lex_dropped += 1
+                    lex_list.append({"src": r.get("src"), "why": why})
                 continue
             keep.append({**r, "text": t})
         write_jsonl(out / f"{split}.jsonl", keep)
@@ -90,6 +100,7 @@ def main() -> int:
     scan = {k: sum(bool(rx.search(r["text"])) for s in ("train", "val") for r in read_jsonl(out / f"{s}.jsonl"))
             for k, rx in SCAN.items()}
     man.update({"strips": dict(strips), "drops": dict(drops), "dropped_with_lexicon_term": lex_dropped,
+                "dropped_lexicon_records": lex_list, "advert_phrase_hits": dict(advert_hits), "r4_split": dict(r4_split),
                 "scan_hits": scan, "token_guard": TOKEN_GUARD})
     (out / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
     print("ENO_A3 " + json.dumps(man, ensure_ascii=False), flush=True)

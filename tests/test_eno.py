@@ -98,3 +98,17 @@ def test_a3_rules():
     assert "<hr" not in t
     assert clean_a3("Neste livro voce vai ver " + body)[1] == "R9b_advert"
     assert clean_a3("<hr/>" * 20 + " 12")[1] == "R4_short"
+
+
+def test_a3b_fixes():
+    from arcana.enoa3 import clean_a3
+    body = "A Torre de Vigia do Leste governa o ar e seus anjos menores segundo a Grande Tabua de Enoque. " * 2
+    for keep in ("Para compreender a chave, veja a compreensão do texto.", "Esta é a tradução da 1ª chave em português.",
+                 "Nota do tradutor: a palavra significa luz."):
+        t, why, _ = clean_a3(keep + "\n" + body)
+        assert why is None and keep in t, keep
+    for adv in ("Compre já este curso.", "Compre agora.", "Neste livro você vai ver."):
+        assert clean_a3(adv + " " + body)[1] == "R9b_advert", adv
+    for cred in ("Tradução: Fulano Tal", "Traduzido por Fulano Tal", "Translated by Some Name"):
+        t, why, _ = clean_a3(cred + "\n" + body)
+        assert why is None and "Fulano" not in t and "Some Name" not in t, cred
