@@ -453,3 +453,24 @@ def test_contrast_prompt_denies_drawn_tradition_without_describing_it():
     assert "golden dawn" in p and "Não descreva" in p
     p2 = build_prompt({"text": "fonte", "title": "t", "categories": ["cabala"]}, ("contrast",))
     assert "comparacao" in p2  # default contrast block when no tradition was drawn
+
+
+# ---- generator v2 (decision 2026-12-29T01:54:17Z) ----
+def test_gen_v2_hides_category_labels_and_adds_anti_gloss():
+    from arcana import augcpt2 as a
+    c = {"text": "fonte", "title": "t", "categories": ["ENOCHIANO/AETHYRS"]}
+    try:
+        a.GEN_V2["on"] = False
+        assert "ENOCHIANO" in a.build_prompt(c, ("entry",))
+        a.GEN_V2["on"] = True
+        p = a.build_prompt(c, ("entry", "lesson"))
+        assert "ENOCHIANO" not in p and "Tradição/categoria" not in p
+        assert "Não acrescente funções" in p and "SOMENTE se a fonte disser" in p
+    finally:
+        a.GEN_V2["on"] = False
+
+
+def test_markup_chunks_are_noise():
+    from arcana.augcpt2 import noise_reason
+    assert noise_reason('{"analyze": "x"} <analyze> ' + "palavra " * 80) == "markup_or_json"
+    assert noise_reason("Esta é uma frase normal sobre cabala e hermetismo. " * 10) is None

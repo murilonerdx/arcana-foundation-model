@@ -198,8 +198,14 @@ def est_tokens(chars: int) -> int:
 
 
 # ---------------------------------------------------------------- eligibility, held-out, dedup
+_MARKUP = re.compile(r"</?[a-zA-Z_][\w-]*>|\{\s*\"[\w ]+\"\s*:|\[\s*\{")
+
+
 def noise_reason(text: str) -> str | None:
     """OCR-garbage / non-prose heuristics; None when the chunk looks like teachable prose. [policy]"""
+    # generator v2 (decision 2026-12-29T01:54:17Z): JSON or markup leftovers (an image-analysis JSON reached the teacher)
+    if len(_MARKUP.findall(text)) >= 2:
+        return "markup_or_json"
     toks = _TOK.findall(text)
     if len(toks) < 60:
         return "too_few_words"
@@ -463,12 +469,31 @@ def is_tradition(cat: str) -> bool:
     return str(cat).strip().upper().startswith("OCULTISMO/") or _cat_key(cat) in ENOCHIAN_GROUP
 
 
+# generator v2 (decision 2026-12-29T01:54:17Z). The corpus category labels are keyword/book-level tags, wrong for the
+# chunk in 12 of 44 D3 rows, and the teacher copied them as facts. v2 never shows them, asks for a tradition or author
+# only when the source names one, and forbids added functions, effects or interpretations (17 of 30 non-contrast rows
+# embellished in v1).
+HEADER_V2_TRAD_LINE = "Tradição/categoria: <<CATS>>."
+ENTRY_V2 = ('- "verbete": verbete de enciclopédia, 7 a 12 frases, começando pelo nome do tema principal: o que é e como '
+            'se liga aos outros elementos citados. Diga a que tradição ou autor pertence SOMENTE se a fonte disser '
+            'explicitamente; se não disser, não atribua.')
+ANTI_GLOSS = ('- Não acrescente funções, efeitos, usos, finalidades, simbolismos ou interpretações que a fonte não afirme. '
+              'Se a fonte apenas menciona algo, apenas mencione; não explique "para que serve" nem "o que representa".\n'
+              '- Não atribua o assunto a nenhuma tradição, escola, sistema ou autor que a fonte não nomeie.\n')
+GEN_V2 = {"on": False}  # set from --gen-v2 in main(); build_prompt reads it
+
+
 def build_prompt(c: dict, kinds: tuple[str, ...]) -> str:
     cats = ", ".join((c.get("categories") or [])[:3]) or "—"
     other = c.get("_other")
-    blocks = [CONTRAST_OTHER.replace("<<OTHER>>", trad_label(other)) if (k == "contrast" and other) else BLOCKS[k]
+    v2 = GEN_V2["on"]
+    blocks = [ENTRY_V2 if (v2 and k == "entry") else
+              CONTRAST_OTHER.replace("<<OTHER>>", trad_label(other)) if (k == "contrast" and other) else BLOCKS[k]
               for k in kinds]
-    return (HEADER.replace("<<TITLE>>", (c.get("title") or "?").replace('"', "'"))
+    header = HEADER.replace(HEADER_V2_TRAD_LINE, "").replace('".  \n', '".\n') if v2 else HEADER
+    if v2:
+        header = header.replace("Regras obrigatórias:\n", "Regras obrigatórias:\n" + ANTI_GLOSS)
+    return (header.replace("<<TITLE>>", (c.get("title") or "?").replace('"', "'"))
             .replace("<<CATS>>", cats)
             .replace("<<BLOCKS>>", "\n".join(blocks))
             .replace("<<SCHEMA>>", "{" + ", ".join(SCHEMA[k] for k in kinds) + "}")
@@ -947,6 +972,9 @@ def run(a, backend=None) -> int:
     if not 1 <= a.per_chunk_renderings <= len(KINDS):
         raise SystemExit(f"--per-chunk-renderings must be 1..{len(KINDS)}")
     kinds = KINDS[:a.per_chunk_renderings]
+    GEN_V2["on"] = bool(a.gen_v2)
+    if a.no_contrast:
+        kinds = tuple(k for k in kinds if k != "contrast")
     full = not a.dry_run and not a.pilot
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -995,9 +1023,24 @@ def run(a, backend=None) -> int:
     (out / ("plan_pilot.json" if a.pilot else "plan.json")).write_text(json.dumps(plan, indent=1, ensure_ascii=False),
                                                                        encoding="utf-8")
     print("CPT_K2_PLAN", json.dumps(plan, ensure_ascii=False), flush=True)
+    if a.write_selection:
+        with open(a.write_selection, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps({"cid": chunk_id(c), "doc_id": c.get("doc_id"), "title": c.get("title"),
+                                    "text": c["text"]}, ensure_ascii=False) + "\n" for c in sel)
+        print(f"CPT_K3_SELECTION {len(sel)} -> {a.write_selection}", flush=True)
     if a.dry_run:
         return 0
 
+    dom_labels = {}
+    if a.domain_labels:
+        for ln in guard_path(Path(a.domain_labels)).open(encoding="utf-8"):
+            if ln.strip():
+                x = json.loads(ln)
+                dom_labels[str(x["cid"])] = x
+        before = len(sel)
+        sel = [c for c in sel if dom_labels.get(chunk_id(c), {}).get("domain") is True]
+        drop_sel["non_domain_or_unlabelled"] = before - len(sel)
+        print("CPT_K3_DOMAIN " + json.dumps({"selected": before, "kept_domain": len(sel)}), flush=True)
     if a.contrast_trad:
         trads = sorted({tradition_of(c["_stratum"]) for c in sel if is_tradition(c["_stratum"])})
         for c in sel:
@@ -1035,6 +1078,11 @@ def run(a, backend=None) -> int:
             continue
         nd.add(str(i), sig)
         syn.append(r)
+    if dom_labels:  # D1 on the chunk-level classifier labels, not the keyword strata (generator v2)
+        for r in syn:
+            cid_r = str(r.get("src", "")).split(":", 1)[-1]
+            if cid_r in dom_labels:
+                r["_cat"] = dom_labels[cid_r]["tradition"]
     syn, trad_cap_info = cap_traditions(syn, a.trad_cap, random.Random(a.data_seed))
     if trad_cap_info.get("applied"):
         drops["trad_cap_dropped"] += sum(trad_cap_info["dropped_records"].values())
@@ -1145,6 +1193,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--contrast-trad", action="store_true",
                     help="contrast rendering denies a randomly drawn other tradition (cpt_k3)")
     ap.add_argument("--dataset-name", default="cpt_k2", help="name written into manifest.json")
+    ap.add_argument("--gen-v2", action="store_true",
+                    help="generator v2: no category labels in the teacher prompt, attribution only when the source names it, "
+                         "anti-gloss rule (decision 2026-12-29T01:54:17Z)")
+    ap.add_argument("--no-contrast", action="store_true", help="drop the contrast rendering kind")
+    ap.add_argument("--domain-labels", default=None,
+                    help="jsonl {cid, domain, tradition, confidence} from arcana.k3classify: drops non-domain chunks and "
+                         "supplies the tradition labels for the D1 cap")
+    ap.add_argument("--write-selection", default=None, help="write the selected chunk ids (and texts) to this jsonl")
     ap.add_argument("--per-doc-min", type=int, default=5)
     ap.add_argument("--per-doc-frac", type=float, default=0.05, help="per-doc cap = max(min, frac * doc chunks)")
     ap.add_argument("--min-quality", type=float, default=0.75)
