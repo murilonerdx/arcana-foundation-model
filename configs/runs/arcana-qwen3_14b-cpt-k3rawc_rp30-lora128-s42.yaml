@@ -23,7 +23,7 @@ model:
 pins:                       # filled from the GPU-S1 session (HF commit shas, 40 hex chars); TODO-pin is refused
   base_revision: 40c069824f4251a91eefaf281ebe4c544efd3e18   # Qwen/Qwen3-14B, seen by the p0_neutral and release_v0 preflights
   init_adapter_revision: null
-  dataset_revision: TODO-pin   # magia-dataset-cpt-k3rawc, pinned after C-a, C-b, C-c, D1, D2 and probe validity pass
+  dataset_revision: 5aa14d09eca564f45f9c8116ef999032a93c18fa   # magia-dataset-cpt-k3rawc v1 (KB2 build 9b838b7); usable only if C-c and probe validity pass
 
 adapter:
   type: lora
