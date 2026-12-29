@@ -55,6 +55,28 @@ MAX_DOMAIN_TOKENS = 6_000_000
 REPLAY_SHARE = 0.30
 
 
+def clean_chunk(text: str, listed: list[str]) -> tuple[str, dict, str | None]:
+    """C-b names/bylines, C-b5, C-e3, C-b4, C-b6 then the C-b drop rules. Returns (text, match counts, drop reason)."""
+    text = " ".join(text.split())
+    text, n = redact(text, listed)
+    text, n5 = _BYLINE2.subn(lambda m: m.group(0)[: m.start(1) - m.start(0)] + REDACT, text)
+    text, gone = redact_contacts(text)
+    n4 = len(_DOMAIN.findall(text))
+    text = " ".join(_DOMAIN.sub("", text).split())
+    n6 = len(_PHONE.findall(text))
+    text = " ".join(_PHONE.sub("", text).split())
+    counts = {"names": n, "C-b5": n5, "C-e3": len(gone), "C-b4": n4, "C-b6_phone": n6}
+    if rep5_share(text) > 0.50:
+        return text, counts, "C-b_repeated_5gram"
+    if is_markup(text):
+        return text, counts, "C-b_markup_json"
+    return text, counts, None
+
+
+def leftovers(text: str) -> int:
+    return len(_DOMAIN.findall(text)) + len(redact_contacts(text)[1]) + len(_PHONE.findall(text))
+
+
 def lines(p) -> set[str]:
     return {x.strip() for x in Path(p).read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")}
 
@@ -114,20 +136,10 @@ def cmd_build(a) -> int:
         if doc in excl:
             drops["C-e1"] += 1
             continue
-        text = " ".join(str(c["text"]).split())
-        text, n = redact(text, listed)
-        text, n5 = _BYLINE2.subn(lambda m: m.group(0)[: m.start(1) - m.start(0)] + REDACT, text)
-        text, gone = redact_contacts(text)
-        n4 = len(_DOMAIN.findall(text))
-        text = " ".join(_DOMAIN.sub("", text).split())
-        n6 = len(_PHONE.findall(text))
-        text = " ".join(_PHONE.sub("", text).split())
-        per_doc[doc].update({"names": n, "C-b5": n5, "C-e3": len(gone), "C-b4": n4, "C-b6_phone": n6})
-        if rep5_share(text) > 0.50:
-            drops["C-b_repeated_5gram"] += 1
-            continue
-        if is_markup(text):
-            drops["C-b_markup_json"] += 1
+        text, counts, why = clean_chunk(str(c["text"]), listed)
+        per_doc[doc].update(counts)
+        if why:
+            drops[why] += 1
             continue
         g = grams8(text)
         hits = collections.Counter(j for x in g for j in gram_index.get(x, ()))
