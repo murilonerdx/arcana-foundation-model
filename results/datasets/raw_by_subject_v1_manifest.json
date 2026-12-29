@@ -1,0 +1,508 @@
+{
+ "source": "owner request 2026-12-29; labels = automatic catalog subjects (unreviewed)",
+ "subjects_file_sha256": "73685ee09da9513250e1a0937b6c0476b38aeb57cc95decfb39425cf607bf0d4",
+ "tokenizer": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+ "excluded_docs": {
+  "heldout": 799,
+  "c_e1": 1
+ },
+ "subjects": {
+  "angelic_magic": {
+   "docs": 19,
+   "records": 2542,
+   "tokens": 642078,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 3858,
+    "C-b_repeated_5gram": 50,
+    "D-dup": 91
+   },
+   "matches": {
+    "names": 18,
+    "C-b5": 14,
+    "C-e3": 20,
+    "C-b4": 0,
+    "C-b6_phone": 2
+   },
+   "contacts_left": 0,
+   "train_sha256": "5dc47f11263db8316bcfa228a29653c418f44b6d8bf319e9cc000761596b4a7d"
+  },
+  "astral_projection": {
+   "docs": 10,
+   "records": 3757,
+   "tokens": 1020168,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 6650,
+    "D-dup": 133
+   },
+   "matches": {
+    "names": 21,
+    "C-b5": 60,
+    "C-e3": 393,
+    "C-b4": 13,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "58c6c0e421a29187d2ef5a6e9fef1a0c42ec10a1f3dbd217b70af3dfed847d41"
+  },
+  "astrology": {
+   "docs": 24,
+   "records": 1238,
+   "tokens": 397791,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 12818,
+    "C-b_repeated_5gram": 59,
+    "D-dup": 73
+   },
+   "matches": {
+    "names": 5,
+    "C-b5": 20,
+    "C-e3": 22,
+    "C-b4": 3,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "dc35c7baf0c21c56d1ea25f32be720f1cec7132f52417bbd36ee04c3181cf69c"
+  },
+  "divination": {
+   "docs": 6,
+   "records": 256,
+   "tokens": 58970,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 498,
+    "D-dup": 3
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 0,
+    "C-e3": 15,
+    "C-b4": 0,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "50ca4b28228b40a4ee4b5bb700a3a28e79c9235e87f0da4ac993f708a2a161da"
+  },
+  "eastern_traditions": {
+   "docs": 4,
+   "records": 549,
+   "tokens": 129743,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 936,
+    "C-b_markup_json": 1,
+    "C-b_repeated_5gram": 8,
+    "D-dup": 4
+   },
+   "matches": {
+    "names": 3,
+    "C-b5": 0,
+    "C-e3": 7,
+    "C-b4": 1,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "3f860112f8e3a3fbb40b2270467347d7af586f983638eac5605af6b4d8d71a4f"
+  },
+  "egregores_servitors": {
+   "docs": 6,
+   "records": 1045,
+   "tokens": 255811,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 469,
+    "D-dup": 7
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 9,
+    "C-e3": 2,
+    "C-b4": 0,
+    "C-b6_phone": 2
+   },
+   "contacts_left": 0,
+   "train_sha256": "981f12c295996f99e2fac1d2eea37bffd864d4a19267f49f826221bcb8399228"
+  },
+  "enochian": {
+   "docs": 127,
+   "records": 6990,
+   "tokens": 2017180,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 15093,
+    "C-b_repeated_5gram": 1540,
+    "D-dup": 1451,
+    "C-b_markup_json": 27
+   },
+   "matches": {
+    "names": 328,
+    "C-b5": 105,
+    "C-e3": 868,
+    "C-b4": 194,
+    "C-b6_phone": 5
+   },
+   "contacts_left": 0,
+   "train_sha256": "274518db418441f2e285f0449e50756d731a7d5757f0e618343230a3a0bc563f"
+  },
+  "general_occultism": {
+   "docs": 17,
+   "records": 3866,
+   "tokens": 882290,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 8683,
+    "D-dup": 44,
+    "C-b_markup_json": 26,
+    "C-b_repeated_5gram": 33
+   },
+   "matches": {
+    "names": 84,
+    "C-b5": 36,
+    "C-e3": 186,
+    "C-b4": 21,
+    "C-b6_phone": 4
+   },
+   "contacts_left": 0,
+   "train_sha256": "ce9d2a9621e089a68f6f6fcd38c17eab890b7a0d2b93cbf2abddc9841198fa22"
+  },
+  "goetia": {
+   "docs": 37,
+   "records": 5054,
+   "tokens": 1314875,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 5502,
+    "C-b_repeated_5gram": 1805,
+    "D-dup": 140,
+    "C-b_markup_json": 5
+   },
+   "matches": {
+    "names": 250,
+    "C-b5": 238,
+    "C-e3": 156,
+    "C-b4": 7,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "9e1fea7eacf40e1efdf6c9f8f1730ba9586ac3ff6802d86bff48b95bc2308894"
+  },
+  "golden_dawn": {
+   "docs": 2,
+   "records": 38,
+   "tokens": 9517,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 2142,
+    "D-dup": 7,
+    "C-b_repeated_5gram": 1
+   },
+   "matches": {
+    "names": 0,
+    "C-b5": 0,
+    "C-e3": 1,
+    "C-b4": 0,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "fee94c9aaef200214528dda1f35fa5a59db324a336e22edfad57d799262d8032"
+  },
+  "grimoires": {
+   "docs": 17,
+   "records": 4656,
+   "tokens": 1165572,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 9451,
+    "D-dup": 176,
+    "C-b_repeated_5gram": 113
+   },
+   "matches": {
+    "names": 129,
+    "C-b5": 48,
+    "C-e3": 44,
+    "C-b4": 5,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "d3d5874024f98f3efa8e379d9ad97c4d329de50e27c93f6f5034e0f27bda8cef"
+  },
+  "hermeticism": {
+   "docs": 5,
+   "records": 144,
+   "tokens": 86826,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 2201,
+    "C-b_repeated_5gram": 68,
+    "D-dup": 17
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 0,
+    "C-e3": 1,
+    "C-b4": 5,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "018aed5ffb4ad6e245cf5352b8395833958fb2f3a84bd815a7484951d237998f"
+  },
+  "left_hand_path": {
+   "docs": 18,
+   "records": 2661,
+   "tokens": 729206,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 3618,
+    "D-dup": 76,
+    "C-b_repeated_5gram": 14
+   },
+   "matches": {
+    "names": 15,
+    "C-b5": 67,
+    "C-e3": 22,
+    "C-b4": 20,
+    "C-b6_phone": 4
+   },
+   "contacts_left": 0,
+   "train_sha256": "9efaaaffd9b69a109760d6c697c12e24e2d5cec4a32d077fc57b0f7299c987f2"
+  },
+  "magnetism": {
+   "docs": 7,
+   "records": 1885,
+   "tokens": 535435,
+   "drops": {
+    "D-dup": 79
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 6,
+    "C-e3": 15,
+    "C-b4": 0,
+    "C-b6_phone": 5
+   },
+   "contacts_left": 0,
+   "train_sha256": "7ba595209e2cc3fd4586fc08b226df104822f243b3e54cb3c8f4ac7f6ea77ae8"
+  },
+  "new_thought_mind": {
+   "docs": 6,
+   "records": 2999,
+   "tokens": 700639,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 413,
+    "D-dup": 108,
+    "C-b_repeated_5gram": 4
+   },
+   "matches": {
+    "names": 8,
+    "C-b5": 24,
+    "C-e3": 682,
+    "C-b4": 8,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "e1840d3705bd7ab4455eaf67f14f396a31eb4d3b7fd8793ba43157fec98a0f40"
+  },
+  "philosophy_psychology": {
+   "docs": 3,
+   "records": 1152,
+   "tokens": 309534,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 2153,
+    "D-dup": 29,
+    "C-b_markup_json": 1,
+    "C-b_repeated_5gram": 16
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 35,
+    "C-e3": 5,
+    "C-b4": 7,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "cc654cbdb4255acc9893df195685da5d726cf3ec7c79074dea11503de15e1547"
+  },
+  "psychic_defense": {
+   "docs": 8,
+   "records": 481,
+   "tokens": 111577,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 1344,
+    "D-dup": 11,
+    "C-b_repeated_5gram": 1
+   },
+   "matches": {
+    "names": 4,
+    "C-b5": 1,
+    "C-e3": 11,
+    "C-b4": 0,
+    "C-b6_phone": 1
+   },
+   "contacts_left": 0,
+   "train_sha256": "a4efda930b61918240ccceec867fc1a27291edda198b0ec36a82dec04589da90"
+  },
+  "qabalah": {
+   "docs": 15,
+   "records": 2933,
+   "tokens": 991782,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 17466,
+    "C-e1": 146,
+    "D-dup": 76,
+    "C-b_repeated_5gram": 277
+   },
+   "matches": {
+    "names": 11,
+    "C-b5": 32,
+    "C-e3": 114,
+    "C-b4": 1,
+    "C-b6_phone": 3
+   },
+   "contacts_left": 0,
+   "train_sha256": "f1c699df43b9db42668a0481571e3f0294698e341f50b4330de0991772efe062"
+  },
+  "ritual_practice": {
+   "docs": 12,
+   "records": 679,
+   "tokens": 190866,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 7904,
+    "D-dup": 43,
+    "C-b_repeated_5gram": 59
+   },
+   "matches": {
+    "names": 5,
+    "C-b5": 10,
+    "C-e3": 28,
+    "C-b4": 64,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "4d98da9e8b84efa4d7c95164aea77133251ced2f0e65cf0c63d5b02daacccc74"
+  },
+  "scripture_religion": {
+   "docs": 2,
+   "records": 4775,
+   "tokens": 1609330,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 2285,
+    "D-dup": 383,
+    "C-b_repeated_5gram": 448
+   },
+   "matches": {
+    "names": 8,
+    "C-b5": 41,
+    "C-e3": 4,
+    "C-b4": 0,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "b4af9a7f0d7a837c8ef580671eca2afd2c2af82176bb5b2918370b310edf2007"
+  },
+  "sigils_scripts": {
+   "docs": 2,
+   "records": 28,
+   "tokens": 4367,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 716,
+    "C-b_markup_json": 2,
+    "D-dup": 1,
+    "C-b_repeated_5gram": 1
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 13,
+    "C-e3": 1,
+    "C-b4": 2,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "7c8eb3e0463246cba6c4a5b3ed6c9b96b24fc407adeb012784ba1f7d458306a9"
+  },
+  "solomonic": {
+   "docs": 23,
+   "records": 963,
+   "tokens": 266620,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 5944,
+    "D-dup": 94,
+    "C-b_repeated_5gram": 59
+   },
+   "matches": {
+    "names": 4,
+    "C-b5": 18,
+    "C-e3": 82,
+    "C-b4": 20,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "bd5dd265068b7a0a729f11b5e5f5b60f47588022d90ca8421c8e198440ab6573"
+  },
+  "spells_folk_magic": {
+   "docs": 40,
+   "records": 4749,
+   "tokens": 1281265,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 9607,
+    "C-b_markup_json": 7,
+    "D-dup": 665,
+    "C-b_repeated_5gram": 77
+   },
+   "matches": {
+    "names": 13,
+    "C-b5": 163,
+    "C-e3": 109,
+    "C-b4": 18,
+    "C-b6_phone": 14
+   },
+   "contacts_left": 0,
+   "train_sha256": "b48225fcda0496d0ef031ae717b61c6e7d9f42a1e3bba4a6fed40f609d391e36"
+  },
+  "tarot": {
+   "docs": 2,
+   "records": 282,
+   "tokens": 69442,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 1050,
+    "D-dup": 10
+   },
+   "matches": {
+    "names": 1,
+    "C-b5": 3,
+    "C-e3": 0,
+    "C-b4": 0,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "52b859ae7f588a7a34977202d8b929f51fa6befc2951fbf8be5cd0527dbf2cd6"
+  },
+  "thelema": {
+   "docs": 6,
+   "records": 2831,
+   "tokens": 889918,
+   "drops": {
+    "C-x_heldout_or_bench_v3": 6770,
+    "D-dup": 229,
+    "C-b_repeated_5gram": 40
+   },
+   "matches": {
+    "names": 5,
+    "C-b5": 27,
+    "C-e3": 25,
+    "C-b4": 4,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "5a120510c3c8dd7dcf4b7990134036bfeae14fc879e08c8e0ea7017b77fff5d5"
+  },
+  "unclassified": {
+   "docs": 4,
+   "records": 664,
+   "tokens": 164683,
+   "drops": {
+    "C-b_repeated_5gram": 72,
+    "D-dup": 7
+   },
+   "matches": {
+    "names": 0,
+    "C-b5": 13,
+    "C-e3": 4,
+    "C-b4": 51,
+    "C-b6_phone": 0
+   },
+   "contacts_left": 0,
+   "train_sha256": "01096bccbe72a388041f51884154096bfb9b5eec316752fc46c181f3ddfcd13f"
+  }
+ },
+ "unmapped_or_private_chunks": 36703,
+ "total_tokens": 15835485
+}
