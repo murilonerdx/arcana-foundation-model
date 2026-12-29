@@ -1,7 +1,7 @@
 import json
 
 from arcana.enocloze import build_items, correct
-from arcana.enocorpus import _BYLINE2, _DOMAIN, cmd_tout
+from arcana.enocorpus import _BYLINE2, _DOMAIN, _PHONE, cmd_tout
 
 S1 = ("A Grande Tábua é dividida em quatro Torres de Vigia, cada uma regida por um Rei elemental chamado Bataivah "
       "no quadrante leste, segundo o manuscrito antigo.")
@@ -57,3 +57,9 @@ def test_tout_deletes_sentence_and_drops_leaks(tmp_path):
     train = [json.loads(x) for x in (out / "train.jsonl").read_text(encoding="utf-8").splitlines()]
     assert "Bataivah" not in train[0]["text"]
     assert (out / "cloze_test.jsonl").read_text(encoding="utf-8").strip() == ""   # leaked through chunk b
+
+
+def test_cb6_phone_keeps_tables_and_years():
+    assert _PHONE.search("contato whatsapp (11) 98765-4321 hoje")
+    assert _PHONE.search("ligue +55 11 98765 4321")
+    assert not _PHONE.search("tabela 1636 2345 7781 e os anos 1582-1589")

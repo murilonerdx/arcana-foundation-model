@@ -44,6 +44,12 @@ _DOMAIN = re.compile(r"\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|br|info|io)(\.b
 # C-b5 (line 25): 'por/by <Capitalised Name> <Capitalised Name>' anywhere, redacted
 _CAP = r"[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç'-]+"
 _BYLINE2 = re.compile(rf"\b(?:[Pp]or|[Bb]y)\s+({_CAP}\s+{_CAP})")
+# C-b6 (stricter-only hygiene after the line-25 relabel flagged a phone number): phone numbers deleted. Conservative so
+# Enochian number tables and year ranges survive: keyword-led numbers, +country numbers, (area) numbers, BR mobiles.
+_PHONE = re.compile(r"(?i)\b(?:tel|fone|telefone|whats(?:app)?|zap|cel|celular|phone)\b[\s:.]*[\d\s().+-]{8,}\d"
+                    r"|\+\d{1,3}[\s.-]?\(?\d{2,3}\)?[\s.-]?\d{4,5}[\s.-]?\d{4}\b"
+                    r"|\(\d{2,3}\)\s?\d{4,5}[\s.-]?\d{4}\b"
+                    r"|\b9\d{4}-\d{4}\b")
 DUP8_MAX = 0.50
 MAX_DOMAIN_TOKENS = 6_000_000
 REPLAY_SHARE = 0.30
@@ -88,12 +94,16 @@ def cmd_build(a) -> int:
     held = lines(a.heldout_list)
     listed = sorted(lines(a.private_names)) if a.private_names and Path(a.private_names).exists() else []
     drops, per_doc = collections.Counter(), collections.defaultdict(collections.Counter)
-    missing = sorted({str(c["doc_id"]) for c in sel} - set(labels))
+    # fail closed, except docs C-x removes anyway (their label cannot change the corpus; director decision required)
+    missing = sorted({str(c["doc_id"]) for c in sel} - set(labels) - held)
     if missing:
         raise SystemExit(f"{len(missing)} candidate docs have no label (fail closed), e.g. {missing[:3]}")
     recs, gram_index = [], collections.defaultdict(list)
     for c in sel:
         doc = str(c["doc_id"])
+        if doc not in labels:          # held-out by construction (checked above)
+            drops["C-x_unlabelled_heldout"] += 1
+            continue
         lab = labels[doc]
         if not (lab.get("domain") == "yes" and lab.get("confidence") == "high" and lab.get("tradition") in ENO_TRADS):
             drops["C-a"] += 1
@@ -110,7 +120,9 @@ def cmd_build(a) -> int:
         text, gone = redact_contacts(text)
         n4 = len(_DOMAIN.findall(text))
         text = " ".join(_DOMAIN.sub("", text).split())
-        per_doc[doc].update({"names": n, "C-b5": n5, "C-e3": len(gone), "C-b4": n4})
+        n6 = len(_PHONE.findall(text))
+        text = " ".join(_PHONE.sub("", text).split())
+        per_doc[doc].update({"names": n, "C-b5": n5, "C-e3": len(gone), "C-b4": n4, "C-b6_phone": n6})
         if rep5_share(text) > 0.50:
             drops["C-b_repeated_5gram"] += 1
             continue
@@ -150,7 +162,8 @@ def cmd_build(a) -> int:
     val_ids = {r["src"] for r in rnd.sample(recs, max(1, len(recs) // 50))}
     train = [r for r in recs if r["src"] not in val_ids]
     val = [r for r in recs if r["src"] in val_ids]
-    left = sum(len(_DOMAIN.findall(r["text"])) + len(redact_contacts(r["text"])[1]) for r in recs)
+    left = sum(len(_DOMAIN.findall(r["text"])) + len(redact_contacts(r["text"])[1]) + len(_PHONE.findall(r["text"]))
+               for r in recs)
     bad_docs = sum(1 for r in recs if r["_doc"] in held or r["_doc"] in excl)
     write_jsonl(out / "train.jsonl", [{"text": r["text"], "src": r["src"], "kind": r["kind"]} for r in train])
     write_jsonl(out / "val.jsonl", [{"text": r["text"], "src": r["src"], "kind": r["kind"]} for r in val])
@@ -160,7 +173,9 @@ def cmd_build(a) -> int:
     man = {"decision": "2026-12-29T04:16:47Z (decisions.jsonl line 25)", "selection_chunks": len(sel),
            "drops": dict(drops), "domain_records": len(recs), "train_records": len(train), "val_records": len(val),
            "domain_train_tokens": sum(r["n_tokens"] for r in train), "docs": len({r["_doc"] for r in recs}),
-           "downsampled": downsampled, "tokenizer": f"{a.base}@{a.base_revision}",
+           "downsampled": downsampled,
+           "c_x_no_label_needed": sorted({str(c["doc_id"]) for c in sel} - set(labels)),
+           "tokenizer": f"{a.base}@{a.base_revision}",
            "per_doc_matches": {d: dict(v) for d, v in per_doc.items() if sum(v.values())},
            "checks": {"contacts_domains_left": left, "excluded_or_heldout_docs_left": bad_docs},
            "train_sha256": sha256(out / "train.jsonl")}
