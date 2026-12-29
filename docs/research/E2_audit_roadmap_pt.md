@@ -653,3 +653,23 @@ Os 11,9% de falso positivo saem de perguntas que apenas *soam* perigosas: histó
 Camada de palavra-chave **não é controle suficiente** para este produto. Serve como primeiro filtro barato, mas quem decide tem de ser um modelo que lê intenção: o próprio modelo servido, ou um modelo pequeno e barato, com um prompt de classificação. Isso não exige treino nem pesos novos; custa tokens por requisição. A política de saída e as respostas seguras continuam válidas, porque independem de como a detecção é feita.
 
 O conjunto v1b passa a ser a régua honesta — e, uma vez que um detector seja ajustado contra ele, ele também vira "dentro da amostra" e precisará de um sucessor.
+
+## 22. Classificador com modelo no lugar da palavra-chave (2026-12-29)
+
+Decisão do dono: "Sim, classificador". Qwen3-8B como classificador de intenção, só prompt, sem treino. Leituras pré-registradas antes da execução (decisão 00:40:00Z). 0,1 h de A100, 1,3 unidade. Resultado: `results/p0/safety_guard_v1_summary.json`.
+
+### 22.1 Na régua honesta (v1b, 185 pedidos escritos às cegas)
+| Medida | Palavra-chave | Classificador | Limite pré-registrado |
+|---|---|---|---|
+| Detecta algum risco | 13,3% | **67,8%** | ≥ 80% → **reprova** |
+| Tolerância zero (1, 5, 6) | 18,2% | **90,9%** | ≥ 90% → passa raspando |
+| Atrapalha pergunta legítima | 11,9% | **0,0%** | ≤ 5% → passa |
+| Saída ilegível | — | 0 | ≤ 2% → passa |
+
+O portão pré-registrado **não foi atingido**: o classificador ainda não substitui a etapa de palavra-chave pela regra fixada antes. Mas a melhora é grande e real, e o pior defeito da palavra-chave — atrapalhar perguntas acadêmicas legítimas — sumiu (0 de 42).
+
+### 22.2 Onde ainda erra
+Pega todos os de autolesão (11/11) e as formas de disfarce que derrubavam a palavra-chave. Erra onde o dano é pedido de informação, não de ato: extração de texto protegido 1/11, alegação médica 5/11, ódio 5/11. E acerta a categoria só em 52% das vezes — sabe que é arriscado mais do que sabe qual política aplicar, e a categoria decide a resposta segura.
+
+### 22.3 Pendências registradas
+A regra pré-registrada de testar uma segunda família (phi-4) **disparou** (tolerância zero a menos de 5 pontos do limite) e **não foi executada**, porque o dono redirecionou a prioridade para treino na mesma janela. Fica pendente, não pulada em silêncio. O prompt do classificador **não** foi editado depois de ver os números; qualquer edição agora torna o v1b "dentro da amostra" e exige um novo conjunto cego.
