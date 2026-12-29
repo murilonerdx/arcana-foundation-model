@@ -1,0 +1,3 @@
+# Private person names (one per line) that must never appear in a generated rendering.
+# Kept empty in git on purpose: names of people found in the sources are not committed (CLAUDE.md).
+# Byline names in each chunk (Prof./Por/Autor/by ...) are blocked automatically by augcpt2 --private-names.
