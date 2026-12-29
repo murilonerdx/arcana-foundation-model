@@ -18,6 +18,8 @@ NLI=MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7
 COMMON="--rag $SRC/12_RAG --catalog $SRC/02_INVENTORY/catalog.jsonl --target-tokens 1000000 --heldout-list $K3/heldout_docs_k3.txt --pilot 130"
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
 push() { python3 scripts/sync_artifacts_hf.py put "$1" "$2" >/dev/null 2>&1 || say "PUT_FAILED $2"; }
+# C1: never overwrite: the whole pilot dir must be new (a rerun goes to a new dir)
+[ -e "$OUT" ] && { echo "[$(date -u +%H:%M:%S)] KP_FAILED pilot dir $OUT exists: use a new dir"; exit 1; }
 mkdir -p "$OUT" "$LOGS"
 ( while true; do cp -f /content/k3_pilot.log "$LOGS/" 2>/dev/null; push "$LOGS" 17_LOGS/k3_pilot; sleep 30; done ) &
 SYNC=$!
@@ -33,7 +35,11 @@ say "KP_CODE $(git rev-parse --short HEAD)"
 for f in "$SRC/12_RAG/chunks.jsonl" "$SRC/02_INVENTORY/catalog.jsonl" "$K3/heldout_docs_k3.txt"; do
   [ -s "$f" ] || fail "preflight missing $f"; done
 [ "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader | wc -l)" -eq 0 ] || fail "GPU busy (orphan process)"
-[ -e "$OUT/pilot_kept.jsonl" ] && fail "pilot output exists: refusing to overwrite (use a new dir)"
+# C2: the code on the VM must contain generator v2
+python3 -c "import arcana.augcpt2 as a; assert hasattr(a, 'GEN_V2') and hasattr(a, 'is_tradition')" || fail "stale code on the VM"
+# C3: disk, and the NLI model resolved and recorded by sha
+[ "$(df -P /content | tail -1 | awk '{print int($4/1048576)}')" -ge 5 ] || fail "less than 5 GB free disk"
+python3 -c "from huggingface_hub import HfApi; print('KP_NLI_SHA', HfApi().model_info('$NLI').sha); print('KP_TEACHER_SHA', HfApi().model_info('mistralai/Mistral-Small-3.2-24B-Instruct-2506').sha)" || fail "model shas"
 
 # 1. the 130 pilot chunks (same selection as v1: same seed and args, first 130)
 python3 -m arcana.augcpt2 $COMMON --out "$OUT/sel" --dry-run --write-selection "$OUT/selection.jsonl" || fail "selection"
