@@ -241,7 +241,12 @@ def cmd_relabel_expand(a) -> int:
     --domain-labels file augcpt2 reads. Only domain "yes" becomes domain=True; every document of the selection must be
     labelled (fail closed), and every tradition must be a TAXONOMY key."""
     from .k3classify import TAXONOMY
-    labels = {str(x["doc_id"]): x for x in read_jsonl(Path(a.labels))}
+    raw = read_jsonl(Path(a.labels))
+    if a.sheet:  # labels keyed by sheet item (DOC-nnn): map to doc_id through the private relabel sheet
+        item2doc = {r["item"]: str(r["doc_id"]) for r in read_jsonl(Path(a.sheet))}
+        for x in raw:
+            x["doc_id"] = item2doc[x["item"]]
+    labels = {str(x["doc_id"]): x for x in raw}
     sel = read_jsonl(Path(a.selection))
     missing = sorted({str(r.get("doc_id")) for r in sel} - set(labels))
     if missing:
@@ -305,6 +310,7 @@ def main(argv=None) -> int:
     rx = sub.add_parser("relabel_expand")
     rx.add_argument("--selection", required=True)
     rx.add_argument("--labels", required=True)
+    rx.add_argument("--sheet", default=None, help="relabel_sheet.jsonl, when the labels are keyed by item")
     rx.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
