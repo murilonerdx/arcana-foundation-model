@@ -952,8 +952,10 @@ def run(a, backend=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     if full and (out / "train.jsonl").exists():
         raise SystemExit(f"{out}/train.jsonl exists: refusing to overwrite a dataset (use a new --out version)")
-    if full and not a.replay_cpt:
-        raise SystemExit("--replay-cpt is required for the full build (cpt_v3 val.jsonl and replay)")
+    if full and not a.replay_cpt and a.replay_share > 0:
+        # cpt_k3 builds with --replay-share 0: no page replay (it carries the corpus imbalance) and a chunk-disjoint
+        # val slice; the 30% replay is the 14B's own chat, mixed in afterwards by arcana.selfreplay.
+        raise SystemExit("--replay-cpt is required when --replay-share > 0 (cpt_v3 val.jsonl and replay)")
     year = a.ano or _dt.datetime.now(_dt.timezone.utc).year
 
     chunks = [json.loads(ln) for ln in (Path(a.rag) / "chunks.jsonl").open(encoding="utf-8") if ln.strip()]
