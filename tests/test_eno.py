@@ -63,3 +63,21 @@ def test_cb6_phone_keeps_tables_and_years():
     assert _PHONE.search("contato whatsapp (11) 98765-4321 hoje")
     assert _PHONE.search("ligue +55 11 98765 4321")
     assert not _PHONE.search("tabela 1636 2345 7781 e os anos 1582-1589")
+
+
+def test_a2_rules():
+    from arcana.enoa2 import clean_a2
+    lex = {"BATAIVAH", "ORO"}
+    body = "O grande rei BATAIVAH governa a Torre do Leste e seus seniores segundo a tabua. " * 2
+    hdr = "Fulano Tal · Super Apostila de Magia Enochiana Prática completa 12\n" + body
+    t, why, c = clean_a2(hdr, lex)
+    assert why is None and "Super Apostila" not in t and c["R1_header"] == 1
+    assert clean_a2("Manual prático completo · X\nSuper Apostila de Magia Enochiana", lex)[1] == "R1_title_page"
+    t, why, _ = clean_a2("© Someone Name 2001 All rights reserved\n" + body, lex)
+    assert why is None and "©" not in t
+    t, why, _ = clean_a2("12/03/2021, 10:22 Pagina 3/18\n" + body, lex)
+    assert why is None and "10:22" not in t
+    assert clean_a2("12/03/2021, 10:22 1/18", lex)[1] == "R4_short"
+    nums = " ".join(str(i) for i in range(60)) + " indice remissivo termos"
+    assert clean_a2(nums, lex)[1] == "R5_digits"
+    assert clean_a2(nums + " BATAIVAH", lex)[1] is None
