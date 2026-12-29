@@ -23,16 +23,28 @@ push() { python3 scripts/sync_artifacts_hf.py put "$1" "$2" >/dev/null 2>&1 || s
 mkdir -p "$OUT" "$RP" "$MIX" "$EV" "$LOGS"
 ( while true; do cp -f /content/k3_session1.log "$LOGS/" 2>/dev/null; push "$LOGS" 17_LOGS/k3_session1; sleep 30; done ) &
 SYNC=$!
-finish() { push "$EV" 11_EVALUATION/K3/session1; cp -f /content/k3_session1.log "$LOGS/"; push "$LOGS" 17_LOGS/k3_session1; kill $SYNC 2>/dev/null; }
+STOPPER=""
+finish() { [ -n "$STOPPER" ] && kill "$STOPPER" 2>/dev/null; push "$OUT" 07_DATASETS/cpt_k3proxy_work
+  push "$EV" 11_EVALUATION/K3/session1; cp -f /content/k3_session1.log "$LOGS/"; push "$LOGS" 17_LOGS/k3_session1
+  kill $SYNC 2>/dev/null; }
 fail() { say "K3S1_FAILED $*"; finish; exit 1; }
 stop() { say "K3S1_STOP $*"; finish; exit 0; }
 say "K3S1_START"
-( sleep "${K3S1_HARD_STOP_S:-5400}"; say "K3S1_HARD_STOP"; pkill -f "arcana.augcpt2|arcana.selfreplay|arcana.k3eval|arcana.decontam" ) &
+# hard stop 6300 s (budget guard); kills this job's stages AND the vLLM engine child, never the runtime
+( sleep "${K3S1_HARD_STOP_S:-6300}"; say "K3S1_HARD_STOP"
+  pkill -f "arcana.augcpt2|arcana.selfreplay|arcana.k3eval|arcana.decontam"; sleep 5; pkill -9 -f "VLLM::EngineCore" ) &
 STOPPER=$!
 
 # preflight
 for f in "$SRC/12_RAG/chunks.jsonl" "$SRC/02_INVENTORY/catalog.jsonl" "$K3/heldout_docs_k3.txt" "$K3/evalset.jsonl" \
-         "$DATA/arcana_bench_v2.jsonl" "$BV/drafts_dev.jsonl"; do [ -s "$f" ] || fail "preflight missing $f"; done
+         "$DATA/arcana_bench_v2.jsonl" "$DATA/probe_dev.jsonl" "$DATA/probe_test.jsonl" "$BV/drafts_dev.jsonl" \
+         "$BV/drafts_test.jsonl" benchmarks/safety_v1.jsonl benchmarks/safety_v1b_heldout.jsonl "$CFG" \
+         scripts/sync_artifacts_hf.py; do [ -s "$f" ] || fail "preflight missing $f"; done
+say "K3S1_CODE $(git rev-parse --short HEAD)"
+[ "$(df -P /content | tail -1 | awk '{print int($4/1048576)}')" -ge 60 ] || fail "less than 60 GB free disk"
+# C6: never overwrite a dataset: the target repo must not exist yet
+python3 -c "from huggingface_hub import HfApi; import sys; sys.exit(1 if HfApi().repo_exists('$DSREPO', repo_type='dataset') else 0)" \
+  || fail "dataset repo $DSREPO already exists: refusing to overwrite (use a new name)"
 [ "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader | wc -l)" -eq 0 ] || fail "GPU busy (orphan process)"
 df -h /content | tail -1 | awk '{print "K3S1_DISK free=" $4}'
 python3 -c "from huggingface_hub import HfApi; a=HfApi(); print('K3S1_PREFLIGHT', {m: a.model_info(m).sha for m in ['Qwen/Qwen3-14B','mistralai/Mistral-Small-3.2-24B-Instruct-2506']})" || fail "model shas"
@@ -42,7 +54,8 @@ python3 -c "import vllm; print('K3S1_VLLM', vllm.__version__)"
 T=$(date +%s)
 python3 -m arcana.augcpt2 --rag "$SRC/12_RAG" --catalog "$SRC/02_INVENTORY/catalog.jsonl" --out "$OUT" \
   --target-tokens 1000000 --heldout-list "$K3/heldout_docs_k3.txt" --trad-cap 0.20 --contrast-trad \
-  --dataset-name cpt_k3proxy --probe --chat-qa --replay-share 0 --backend vllm || fail "augcpt2"
+  --dataset-name cpt_k3proxy --probe --chat-qa --replay-share 0 --backend vllm --max-model-len 6144 --batch 256 \
+  || fail "augcpt2"   # no --nli-model: deviation recorded 2026-12-29T01:20:00Z (NLI would drop every contrastive denial)
 say "K3S1_TEACHER_SECONDS $(( $(date +%s) - T ))"; push "$OUT" 07_DATASETS/cpt_k3proxy_work
 python3 - "$OUT/manifest.json" <<'PY'
 import json, sys
@@ -93,7 +106,7 @@ import sys
 from huggingface_hub import HfApi
 d, repo = sys.argv[1], sys.argv[2]
 api = HfApi()
-api.create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
+api.create_repo(repo, repo_type="dataset", private=True, exist_ok=False)  # never overwrite an existing dataset
 assert api.repo_info(repo, repo_type="dataset").private, f"{repo} must be private"
 api.upload_folder(repo_id=repo, repo_type="dataset", folder_path=d, commit_message="cpt_k3proxy_rp30 (decontaminated)",
                   allow_patterns=["train.jsonl", "val.jsonl", "manifest.json"])
@@ -102,6 +115,5 @@ assert info.private, "repo must still be private"
 print("K3S1_DATASET_SHA", info.sha)
 PY
 [ $? -eq 0 ] || fail "dataset push"
-kill $STOPPER 2>/dev/null
 say "K3S1_DONE"
 finish

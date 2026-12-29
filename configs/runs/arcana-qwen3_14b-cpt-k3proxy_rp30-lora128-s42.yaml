@@ -117,6 +117,11 @@ notes: |
   Outcome map (fixed now): all P1-P5 pass -> price the full round (est. 7-9 A100-h, above the remaining cap: owner
   escalation). P2 fails alone -> ablation, contrastive renderings off vs on. P3 or P4 fails -> raise replay 0.30 to
   0.50. P1 fails -> stop and re-decide. Invalid ruler -> no decision.
+  Budget split (budget guard 2026-12-29): max_gpu_hours 2.0 bounds the TRAINING session (S2) only. The data session
+  (S1: teacher run, 14B self-replay, decontamination, headroom) is priced separately: est. 1.05 A100-h (0.77-1.67),
+  hard stop 6300 s. S1 + S2 ~2.5 A100-h, inside the owner's ~14 A100-h cap; idle keep-alive time is billed outside.
+  NLI deviation (decision 2026-12-29T01:20:00Z): no sentence-level NLI in the proxy teacher filter, because it would
+  drop every contrastive denial by construction; lexical grounding, copy limits and the D3 review stay on.
   Pre-training checks, all must pass before the training step:
     D1 every tradition <= 20% of kept tokens, and >= 8 traditions at >= 3%.
     D2 decontamination clean against bench v2, bench v3 dev/test drafts, the E1 probe, the cpt_k3proxy probe,
