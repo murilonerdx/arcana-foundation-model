@@ -1,0 +1,41 @@
+{
+ "what": "fallback C relabel v2 (C-a): blind per-document labels, 3 arcana-eval-auditor reviewers, sheets of 171 docs",
+ "decision": "2026-12-29T03:08:45Z (line 23); content rules 2026-12-29T03:32:02Z (line 24)",
+ "docs": 513,
+ "selection_chunks": 979,
+ "domain": {
+  "yes": 450,
+  "no": 57,
+  "unknown": 6
+ },
+ "yes_low_confidence_excluded": 75,
+ "yes_high_confidence_enter": 375,
+ "C-e1_excluded_items": [
+  "DOC-384"
+ ],
+ "high_yes_docs_by_tradition": {
+  "enochiano": 110,
+  "grimorios_goetia": 103,
+  "cabala": 37,
+  "outro_esoterico": 32,
+  "astrologia": 25,
+  "bruxaria_popular": 12,
+  "historia_estudos": 10,
+  "afro_brasileiras": 8,
+  "rosacruz_teosofia": 8,
+  "golden_dawn": 7,
+  "projecao_astral": 6,
+  "hermetismo": 5,
+  "thelema": 4,
+  "tarot": 3,
+  "tradicionalismo": 2,
+  "alquimia": 1,
+  "gnosticismo_mistica_crista": 1,
+  "teurgia_neoplatonismo": 1
+ },
+ "multi_docs": 16,
+ "caveats": [
+  "LLM reviewers, at most 3 excerpts of 900 chars per document",
+  "D1 is measured on tokens in the build, not on these document counts"
+ ]
+}
