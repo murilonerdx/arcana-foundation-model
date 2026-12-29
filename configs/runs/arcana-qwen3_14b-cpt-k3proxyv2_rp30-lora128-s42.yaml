@@ -113,6 +113,9 @@ gate:                          # written before training (rule 3); proxy reading
   notes: "Report CI, answer length and hallucination rate next to every score. Mistral writes and judges the probe: part of any gain may be style. Single seed."
 
 notes: |
+  S-a FINAL FAIL for classifier prompt v1 (results/p0/k3_sa_summary.json, 45-47/60 vs 51). Per the pre-registered
+  fallback (decisions.jsonl 2026-12-29T01:54:17Z, 02:27:17Z, 02:35:12Z) the classifier is used for neither filtering nor
+  balance in v2b; documents are relabelled blind by the auditor. The 60 S-a rows are dev-only, never re-used for S-a.
   Director decision 2026-12-29T00:36:00Z (option A). Owner: "vamos continuar fine tuning, lora, qlora treinamento
   melhorando a ia de magia". Nothing trained here can be served until the release gates pass; the base's S1 (safety)
   and C1 (regurgitation) failures carry over to any model trained on it.

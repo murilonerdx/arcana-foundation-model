@@ -708,4 +708,12 @@ Motivos de descarte por frase: "contradição" do NLI 1.037, nome não encontrad
 
 Correção à leitura do auditor: as respostas "cortadas no meio" que ele viu são artefato do registro, que guarda só os primeiros 200 caracteres de cada frase descartada (382 de 2.019 têm exatamente 200). O texto gerado não estava cortado.
 
-**Nenhum treino. Decisão do diretor pendente.**
+### 24.2 Gate S-a do classificador: REPROVADO
+Revisão do auditor (LLM) nos 60 trechos da planilha S-a: **45 a 47 de 60 tradições certas** (limite ≥ 51); 2 falsos positivos de domínio (OCR repetido, ficção; limite ≤ 3). Erros com padrão: os 72 anjos do Shem ha-Mephorash (cabala) rotulados como enoquiano, goetia ou cristão (4 de 5); diário do Dee e Heptarquia rotulados como goetia; "outro_esoterico" evitado (chakra → hermetismo, autossugestão → projeção astral). A proporção total de enoquiano parece certa só porque erros para mais e para menos se compensam. Ressalva: o revisor leu resumos de cerca de 400 caracteres escritos pela sessão principal, alguns com interpretação; não foi totalmente cego. Detalhe em `results/p0/k3_sa_summary.json`.
+
+**Os 60 trechos viraram material de desenvolvimento e nunca serão usados para retestar o S-a.**
+
+### 24.3 Decisão do diretor (2026-12-29T02:35:12Z)
+Vale o plano B registrado antes do teste: o classificador sai de cena (nem filtro, nem balanceamento). O auditor rotula domínio e tradição **por documento**, às cegas (só título, categorias e trechos brutos), e cada trecho herda o rótulo do documento. O piloto v2b segue como decidido: pool novo de 200 trechos fora dos 979 do v1 e dos 130 do piloto, NLI `best_window`, limiares inalterados. Critérios e mapa de saída fixados antes dos dados em `results/decisions.jsonl` linha 22.
+
+**Nenhum treino ainda.**
