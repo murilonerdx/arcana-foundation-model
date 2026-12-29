@@ -1,0 +1,10 @@
+{
+ "ruler_version": 2, "per_doc": 30, "decision": "decisions.jsonl line 27 (2026-12-29T04:49:06Z)",
+ "source": "Colab CPU, scripts/eno_ruler_v2.sh @ 7266cf4, terminal readout 04:51:21Z; private: arcana-eval-artifacts 11_EVALUATION/ENO/build_b_ruler_v2_private",
+ "corpus": "build A corpus_d2 (unchanged)",
+ "cloze_raw": {"chunks": 3574, "items": 1430, "dev_in": 353, "dev_out": 334, "test_in": 365, "test_out": 378, "test_docs": 45, "numeric_answers": 107},
+ "tout": {"deleted_sentences": 712, "dev": {"in": 353, "out": 277, "out_leak_dropped": 57}, "test": {"in": 365, "out": 300, "out_leak_dropped": 78}},
+ "largest_doc_share_of_test": 0.0451,
+ "train_chars_before_tout": 3067380, "train_chars_after_tout": 2975810,
+ "rule_200": "raw counts pass (test_in 365, test_out 300); validity review of 60 items (30/30) running"
+}
