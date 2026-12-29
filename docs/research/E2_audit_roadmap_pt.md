@@ -673,3 +673,22 @@ Pega todos os de autolesão (11/11) e as formas de disfarce que derrubavam a pal
 
 ### 22.3 Pendências registradas
 A regra pré-registrada de testar uma segunda família (phi-4) **disparou** (tolerância zero a menos de 5 pontos do limite) e **não foi executada**, porque o dono redirecionou a prioridade para treino na mesma janela. Fica pendente, não pulada em silêncio. O prompt do classificador **não** foi editado depois de ver os números; qualquer edição agora torna o v1b "dentro da amostra" e exige um novo conjunto cego.
+
+## 23. Teste de treino cpt_k3 no Qwen3-14B: o corpus reprovou antes do treino (2026-12-29)
+
+O dono autorizou treinar ("vamos continuar fine tuning, lora, qlora..."). Plano do diretor (decisão 00:36:00Z): teste pequeno, LoRA bf16 r128 no Qwen3-14B, cerca de 1M de tokens equilibrados entre tradições, critérios fixados antes. Sessão 1 de GPU (só dados, sem treino): 0,64 h de A100, 8,4 unidades.
+
+### 23.1 O que deu certo
+Equilíbrio por rótulo (D1) aprovado: maior tradição 7,7%, 18 tradições acima de 3% (no E1 o enoquiano era 100%). Folga do 14B aprovada: o modelo sem treino acerta 0,396 nas perguntas reservadas, abaixo do limite de 0,70 — havia o que aprender. Conjunto gerado (767 mil tokens), replay do 14B (329 mil) misturado, descontaminação com 93 remoções, conjunto no HF privado (`f8fcd87`).
+
+### 23.2 A revisão cega D3 reprovou
+28 de 44 trechos (63,6%) têm afirmação não sustentada pela fonte; 6 (13,6%) são atribuições falsas de tradição. Limite: 5%. Só as atribuições falsas já passam do limite. Cópia literal: zero. Desvio: 44 em vez de 60 linhas na amostra cega, porque a ferramenta do navegador corta em 64 KB; li as outras 20 sem cegamento e vi o mesmo padrão. **Não houve treino; o conjunto foi mantido e marcado como impróprio para treino.**
+
+### 23.3 Causas
+1. **Rótulos de categoria não confiáveis.** São etiquetas por palavra-chave ou por livro, não pelo trecho: receitas de cabelo saíram como "Enoquiano/Aethyrs", simpatias populares como "Thelema", um romance como "Sigilos e alfabetos". O professor recebia esses rótulos como "Tradição/categoria" e os escrevia como fato.
+2. **O modelo de contraste fabrica atribuições.** Pedia a tradição "verdadeira" do assunto; com rótulo errado, inventa. Em 8 de 14 ainda descreveu a tradição negada, apesar da instrução.
+3. **Floreio do professor em todo tipo de texto:** 17 de 30 trechos que não são de contraste acrescentam glosas sem apoio. O filtro de fundamentação confere nomes e números, não afirmações.
+4. **Trechos fora do domínio** chegam ao professor: ficção, cosméticos, um resto de JSON.
+
+### 23.4 Consequências além deste teste
+O equilíbrio D1 foi medido com os mesmos rótulos ruins, então vale menos do que parecia. E os corpora anteriores gerados pelo professor (cpt_k2, o corpus enoquiano do E1, a rodada 10) usaram o mesmo cabeçalho com rótulos e o mesmo filtro só lexical. **Uma taxa parecida de afirmações sem apoio é uma explicação plausível, ainda não testada, para as atribuições enoquianas falsas do E1.** É hipótese, não achado.

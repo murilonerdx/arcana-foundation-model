@@ -1,0 +1,27 @@
+{
+  "check": "D3 blinded review of the cpt_k3proxy teacher renderings (pre-training gate)",
+  "date": "2026-12-29",
+  "dataset": "arcana-foundation/magia-dataset-cpt-k3proxy @ f8fcd87ac98bedf8ed1f98855e02cca606f52dcd (kept, NOT deleted; marked not-for-training)",
+  "reviewer": "arcana-eval-auditor (LLM), blind to any expected outcome; human review of disputed rows remains the owner's option",
+  "gate": "<= 5% ungrounded rows (false attributions included) and 0 COPY rows",
+  "sample": {"n": 44, "pre_registered_n": 60, "deviation": "the browser tool cut the fetched sheet at 64 KB; 44 rows reached the reviewer. The main session read rows 40-59 non-blind and found the same failure pattern; that reading is reported separately and is not part of the count.",
+             "by_kind": {"qa": 7, "contrast": 14, "lesson": 9, "reverse": 5, "entry": 5, "relations": 4}},
+  "result": {"ungrounded_including_false_attribution": "28/44 = 63.6%", "false_attribution": "6/44 = 13.6%",
+             "copy": 0, "uncertain_due_to_900_char_excerpt": 9, "grounded": 7,
+             "contrast_rows": {"n": 14, "ungrounded": 11, "false_attribution": 4, "describe_the_denied_tradition_anyway": 8, "never_name_the_real_tradition": 4},
+             "other_rows": {"n": 30, "ungrounded": 17}},
+  "robustness": "the 6 false attributions alone are 13.6%; dropping the 6 most debatable ungrounded rows still leaves 50%",
+  "verdict": "FAIL. Do not train on this dataset.",
+  "root_causes": [
+    "The corpus category labels are keyword or book-level tags, not chunk-level truth: 12 of 44 are clearly wrong for their chunk (hair-care recipes labelled ENOCHIANO/AETHYRS, folk spells labelled THELEMA, a novel labelled SIGILOS_ALFABETOS). The teacher was shown them as 'Tradição/categoria' and wrote them down as facts.",
+    "The contrast template asks which tradition the subject 'really' belongs to; with unreliable labels it manufactures attributions, and in 8 of 14 rows it describes the denied tradition despite the instruction.",
+    "Pervasive teacher embellishment beyond the contrast kind: 17 of 30 non-contrast rows add unsupported glosses ('used to invoke healing forces', 'opens the portal'). The lexical grounding filter checks names and numbers, not claims.",
+    "Non-domain chunks reach the teacher: fiction, cosmetics, an image-analysis JSON artifact."
+  ],
+  "consequences_beyond_this_run": [
+    "D1 (tradition balance) was computed on the same unreliable labels, so its pass is weaker than it looked.",
+    "Earlier teacher-built corpora (cpt_k2, the probe_eno corpus behind E1, round 10) used the same prompt header with category labels and the same lexical-only grounding. A comparable ungrounded rate there is a plausible, untested contributor to E1's false Enochian attributions. This is a hypothesis to test, not a finding."
+  ],
+  "compute_spent_on_this_dataset": "0.64 A100-h (session 1). No training was run.",
+  "next": "director decision: fix the generator (no category labels in the teacher prompt, contrast off or rewritten, non-domain filter, claim-level grounding check), regenerate a small pilot, repeat D3 with 60 rows and full source chunks, before any training"
+}
