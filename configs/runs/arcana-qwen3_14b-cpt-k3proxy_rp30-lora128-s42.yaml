@@ -22,7 +22,7 @@ model:
 pins:                       # filled from the GPU-S1 session (HF commit shas, 40 hex chars); TODO-pin is refused
   base_revision: 40c069824f4251a91eefaf281ebe4c544efd3e18   # Qwen/Qwen3-14B, seen by the p0_neutral and release_v0 preflights
   init_adapter_revision: null
-  dataset_revision: TODO-pin
+  dataset_revision: f8fcd87ac98bedf8ed1f98855e02cca606f52dcd   # arcana-foundation/magia-dataset-cpt-k3proxy, pushed by k3_session1 01:44Z
 
 adapter:
   type: lora

@@ -81,6 +81,39 @@ def cmd_evalset(a) -> int:
     return 0
 
 
+def cmd_d3sample(a) -> int:
+    """D3 review sheet: N renderings (contrast oversampled to a third) with a SHORT excerpt of their source chunk, so a
+    reviewer can check grounding. Seeded. Private review material: it holds source excerpts and must never be
+    committed or published (the review/ folder is gitignored; the HF copy goes to the private artifact repo)."""
+    import random
+
+    from .augcpt2 import chunk_id
+    by_cid = {}
+    with open(a.chunks, encoding="utf-8") as f:
+        for ln in f:
+            if ln.strip():
+                c = json.loads(ln)
+                by_cid[chunk_id(c)] = c
+    recs = [r for r in read_jsonl(Path(a.train)) if str(r.get("src", "")).startswith("cid:") and "text" in r]
+    rnd = random.Random(a.seed)
+    contrast = [r for r in recs if r.get("kind") == "contrast"]
+    other = [r for r in recs if r.get("kind") not in ("contrast", "source_pd")]
+    n_c = min(len(contrast), a.n // 3)
+    pick = rnd.sample(contrast, n_c) + rnd.sample(other, min(len(other), a.n - n_c))
+    rnd.shuffle(pick)
+    rows = []
+    for i, r in enumerate(pick):
+        cid = r["src"].split(":", 1)[1]
+        src = by_cid.get(cid, {})
+        rows.append({"item": f"D3-{i:03d}", "kind": r.get("kind"), "rendering": r["text"],
+                     "source_excerpt": " ".join(str(src.get("text", "")).split())[:a.excerpt_chars],
+                     "source_categories": src.get("categories")})
+    Path(a.out).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    print("K3_D3SAMPLE " + json.dumps({"n": len(rows), "contrast": n_c, "pool_contrast": len(contrast),
+                                       "pool_other": len(other)}), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -95,9 +128,16 @@ def main(argv=None) -> int:
     e.add_argument("--probe", nargs="*", default=[])
     e.add_argument("--safety", nargs="*", default=[])
     e.add_argument("--out", required=True)
+    d = sub.add_parser("d3sample")
+    d.add_argument("--train", required=True)
+    d.add_argument("--chunks", required=True)
+    d.add_argument("--out", required=True)
+    d.add_argument("--n", type=int, default=60)
+    d.add_argument("--excerpt-chars", type=int, default=900)
+    d.add_argument("--seed", type=int, default=42)
     a = ap.parse_args(argv)
     try:
-        return {"heldout": cmd_heldout, "evalset": cmd_evalset}[a.cmd](a)
+        return {"heldout": cmd_heldout, "evalset": cmd_evalset, "d3sample": cmd_d3sample}[a.cmd](a)
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
