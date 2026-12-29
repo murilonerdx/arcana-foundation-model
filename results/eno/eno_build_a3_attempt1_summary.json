@@ -1,0 +1,10 @@
+{"build": "A3 attempt 1 (src/arcana/enoa3.py @764ec73, decisions.jsonl line 30)",
+ "train_in": 3314, "train_out": 3023, "val_in": 69, "val_out": 63,
+ "train_tokens_a2": 922972, "train_tokens": 836106, "removed_frac": 0.0941, "token_guard": 0.05, "rc": 4,
+ "strips": {"R6_name": 51, "R6_credit": 91, "R7_surname": 12, "R8_citation": 12, "R8_isbn": 2, "R9a_hr": 1210},
+ "drops": {"R4_short": 143, "R9b_advert": 154}, "dropped_with_lexicon_term": 43,
+ "scan_hits": {"frater": 0, "autor_surname": 0, "citation": 0, "hr": 0},
+ "outcome": "no decision (token guard fired); no C-c sample drawn",
+ "diagnosis": {"R9b": "advert phrase 'Compre' matched without word boundary, hitting 'compreender' etc: 140 of 154 records; measured phrases 'Neste livro' 12, 'Voce aprendera' 6",
+               "R6_credit": "keyword 'traducao' matched 93 lines incl. legitimate discussion of call translations; 'traduzido por' 3, 'tradutor' 2, 'edited by' 1"},
+ "private_data": "11_EVALUATION/ENO/build_a3_private"}
