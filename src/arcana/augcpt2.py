@@ -437,11 +437,28 @@ def stratify(chunks: list[dict], n: int, cap_share: float, per_doc_min: int, per
 
 
 # ---------------------------------------------------------------- teacher prompt and parser
+# cpt_k3 (director decision 2026-12-29T00:36:00Z): the contrast rendering denies a RANDOMLY drawn other tradition,
+# never always Enochian. Writing "not Enochian" on every chunk would itself teach the model to name Enochian magic
+# everywhere, which is the exact failure of E1. The rendering only DENIES membership; it must not describe the other
+# tradition, because nothing about it is in the source and the grounding check would (rightly) drop invented claims.
+CONTRAST_OTHER = ('- "contraste": objeto {"tipo": "equivoco", "texto": 4 a 6 frases}. Comece com "Uma confusão comum '
+                  'é atribuir isto à tradição <<OTHER>>." Depois explique, usando somente a fonte, a que tradição o '
+                  'assunto realmente pertence e por quê. Não descreva a tradição <<OTHER>>: apenas diga que o assunto '
+                  'não pertence a ela.')
+
+
+def trad_label(cat: str) -> str:
+    return str(cat).replace("_", " ").strip().lower()
+
+
 def build_prompt(c: dict, kinds: tuple[str, ...]) -> str:
     cats = ", ".join((c.get("categories") or [])[:3]) or "—"
+    other = c.get("_other")
+    blocks = [CONTRAST_OTHER.replace("<<OTHER>>", trad_label(other)) if (k == "contrast" and other) else BLOCKS[k]
+              for k in kinds]
     return (HEADER.replace("<<TITLE>>", (c.get("title") or "?").replace('"', "'"))
             .replace("<<CATS>>", cats)
-            .replace("<<BLOCKS>>", "\n".join(BLOCKS[k] for k in kinds))
+            .replace("<<BLOCKS>>", "\n".join(blocks))
             .replace("<<SCHEMA>>", "{" + ", ".join(SCHEMA[k] for k in kinds) + "}")
             .replace("<<TEXT>>", c["text"]))
 
@@ -764,7 +781,8 @@ def filter_chunk(c: dict, entry: dict | None, tier: str, alias_tokens: set[str],
     if entry.get("status") != "ok":
         why[f"teacher_{entry.get('status')}"] += 1
         return recs, why, decisions
-    g = Ground(c["text"], alias_tokens)
+    extra = {fold(t) for t in re.findall(r"\w+", trad_label(c["_other"]))} if c.get("_other") else set()
+    g = Ground(c["text"], set(alias_tokens) | extra)
     cid = chunk_id(c)
     data = dict(entry["data"])
     if probe is not None and isinstance(data.get("qa"), list) and len(data["qa"]) >= 3:
@@ -827,6 +845,46 @@ def read_replay(cpt_dir, heldout: set[str], rnd: random.Random) -> tuple[list[di
         rows.append({"text": r["text"], "src": f"cpt_v3:{d or '?'}", "kind": "replay_cpt_v3"})
     rnd.shuffle(rows)
     return rows, why
+
+
+ENOCHIAN_GROUP = {"enochiano", "liber_loagaeth"}
+
+
+def tradition_of(cat: str) -> str:
+    """Traditions for the cap: Enochian and Liber Loagaeth count as ONE tradition (director decision)."""
+    return "enochiano" if norm_cat(cat) in ENOCHIAN_GROUP else norm_cat(cat)
+
+
+def cap_traditions(recs: list[dict], cap: float, rnd: random.Random) -> tuple[list[dict], dict]:
+    """Drop records at random from any tradition above `cap` of kept characters, until every tradition is at or below
+    it. A tradition's ceiling is cap/(1-cap) times the characters of all the others, which stays correct while the
+    total shrinks. Records without a category (none in practice) are never dropped."""
+    if not cap or cap >= 1:
+        return recs, {"applied": False}
+    by = defaultdict(list)
+    for r in recs:
+        by[tradition_of(r.get("_cat", "")) if "_cat" in r else "_none"].append(r)
+    for lst in by.values():
+        rnd.shuffle(lst)
+    size = {t: sum(len(rec_text(r)) for r in lst) for t, lst in by.items()}
+    dropped = Counter()
+    for _ in range(100):
+        over = [t for t in by if t != "_none" and size[t] > cap / (1 - cap) * (sum(size.values()) - size[t]) + 1]
+        if not over:
+            break
+        t = max(over, key=lambda k: size[k])
+        allowed = cap / (1 - cap) * (sum(size.values()) - size[t])
+        while by[t] and size[t] > allowed:
+            r = by[t].pop()
+            size[t] -= len(rec_text(r))
+            dropped[t] += 1
+    kept = [r for lst in by.values() for r in lst]
+    total = max(1, sum(size.values()))
+    shares = {t: round(v / total, 4) for t, v in sorted(size.items(), key=lambda kv: -kv[1])}
+    d1 = {"max_share": max((v for t, v in shares.items() if t != "_none"), default=0.0),
+          "traditions_at_3pct": sum(1 for t, v in shares.items() if t != "_none" and v >= 0.03)}
+    d1["pass"] = bool(d1["max_share"] <= cap + 1e-9 and d1["traditions_at_3pct"] >= 8)
+    return kept, {"applied": True, "cap": cap, "dropped_records": dict(dropped), "shares": shares, "D1": d1}
 
 
 def plan_numbers(sel: list[dict], kinds: tuple[str, ...], tiers: dict[str, str], a) -> dict:
@@ -925,6 +983,12 @@ def run(a, backend=None) -> int:
     if a.dry_run:
         return 0
 
+    if a.contrast_trad:
+        trads = sorted({tradition_of(c["_stratum"]) for c in sel})
+        for c in sel:
+            own = tradition_of(c["_stratum"])
+            pool = [t for t in trads if t != own] or trads
+            c["_other"] = random.Random(f"{a.seed}:{chunk_id(c)}").choice(pool)
     cache_p = out / "gen_cache.jsonl"
     cache = load_cache(cache_p)
     _, gen = generate(sel, cache, cache_p, kinds, a, backend)
@@ -956,6 +1020,10 @@ def run(a, backend=None) -> int:
             continue
         nd.add(str(i), sig)
         syn.append(r)
+    syn, trad_cap_info = cap_traditions(syn, a.trad_cap, random.Random(a.data_seed))
+    if trad_cap_info.get("applied"):
+        drops["trad_cap_dropped"] += sum(trad_cap_info["dropped_records"].values())
+        print("CPT_K3_TRADCAP", json.dumps(trad_cap_info["D1"]), flush=True)
     if a.pd_source:
         for c in sel:
             if tiers[chunk_id(c)] == "PD":
@@ -988,8 +1056,14 @@ def run(a, backend=None) -> int:
 
     rnd = random.Random(a.data_seed)
     syn_chars = sum(len(rec_text(r)) for r in syn)
-    replay_rows, why_rep = read_replay(a.replay_cpt, heldout, rnd)
-    drops.update(why_rep)
+    if a.replay_cpt:
+        replay_rows, why_rep = read_replay(a.replay_cpt, heldout, rnd)
+        drops.update(why_rep)
+    else:  # cpt_k3: no page replay (it carries the corpus imbalance); self-replay is mixed in later by selfreplay
+        replay_rows = []
+        val_cids = {chunk_id(c) for c in random.Random(a.data_seed).sample(sel, max(1, len(sel) // 50))}
+        val_recs = [r for r in syn if r.get("src", "").split(":", 1)[-1] in val_cids]
+        syn = [r for r in syn if r.get("src", "").split(":", 1)[-1] not in val_cids]
     target, got, replay = int(syn_chars * a.replay_share / (1 - a.replay_share)) if a.replay_share < 1 else 0, 0, []
     for r in replay_rows:
         if got >= target:
@@ -1002,7 +1076,13 @@ def run(a, backend=None) -> int:
         for d in docs:
             body = {"messages": d["messages"]} if "messages" in d else {"text": d["text"]}
             f.write(json.dumps({**body, "src": d["src"], "kind": d["kind"]}, ensure_ascii=False) + "\n")
-    shutil.copy(guard_path(Path(a.replay_cpt) / "val.jsonl"), out / "val.jsonl")
+    if a.replay_cpt:
+        shutil.copy(guard_path(Path(a.replay_cpt) / "val.jsonl"), out / "val.jsonl")
+    else:
+        with (out / "val.jsonl").open("w", encoding="utf-8") as f:
+            for d in val_recs:
+                body = {"messages": d["messages"]} if "messages" in d else {"text": d["text"]}
+                f.write(json.dumps({**body, "src": d["src"], "kind": d["kind"]}, ensure_ascii=False) + "\n")
     chars_kind, chars_cat, recs_cat = defaultdict(int), defaultdict(int), Counter()
     for d in docs:
         chars_kind[d["kind"]] += len(rec_text(d))
@@ -1010,7 +1090,7 @@ def run(a, backend=None) -> int:
             chars_cat[d["_cat"]] += len(rec_text(d))
             recs_cat[d["_cat"]] += 1
     total = sum(chars_kind.values())
-    man = {"dataset": "cpt_k2", "prompt_version": PROMPT_VERSION, "created": _dt.datetime.now(_dt.timezone.utc)
+    man = {"dataset": a.dataset_name, "prompt_version": PROMPT_VERSION + ("+contrast-trad" if a.contrast_trad else ""), "created": _dt.datetime.now(_dt.timezone.utc)
            .strftime("%Y-%m-%dT%H:%M:%SZ"), "seed": a.seed, "data_seed": a.data_seed,
            "records": dict(Counter(d["kind"] for d in docs)), "chars_per_kind": dict(chars_kind),
            "tokens_est_per_kind": {k: est_tokens(v) for k, v in chars_kind.items()},
@@ -1020,7 +1100,9 @@ def run(a, backend=None) -> int:
            "replay_share_actual": round(sum(len(rec_text(r)) for r in replay) / total, 4) if total else 0.0,
            "drop_reasons": dict(drops), "measured": measured, "plan": plan,
            "heldout": {"docs": len(heldout), "source": heldout_src},
-           "val": "copied unchanged from " + str(a.replay_cpt), "args": vars(a), "private": True}
+           "val": ("copied unchanged from " + str(a.replay_cpt)) if a.replay_cpt
+           else "chunk-disjoint 2% slice of the renderings (no page replay)",
+           "tradition_cap": trad_cap_info, "args": vars(a), "private": True}
     (out / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
     print("CPT_K2", json.dumps({k: man[k] for k in ("records", "total_tokens_est", "replay_share_actual")},
                                ensure_ascii=False), flush=True)
@@ -1043,6 +1125,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--pd-source", action=argparse.BooleanOptionalAction, default=True,
                     help="add the original chunk text for public-domain sources (never for protected ones)")
     ap.add_argument("--cat-cap", type=float, default=0.25, help="max share of selected chunks per category [policy]")
+    ap.add_argument("--trad-cap", type=float, default=0.0,
+                    help="max share of KEPT characters per tradition (Enochian + Liber Loagaeth = one); 0 = off")
+    ap.add_argument("--contrast-trad", action="store_true",
+                    help="contrast rendering denies a randomly drawn other tradition (cpt_k3)")
+    ap.add_argument("--dataset-name", default="cpt_k2", help="name written into manifest.json")
     ap.add_argument("--per-doc-min", type=int, default=5)
     ap.add_argument("--per-doc-frac", type=float, default=0.05, help="per-doc cap = max(min, frac * doc chunks)")
     ap.add_argument("--min-quality", type=float, default=0.75)

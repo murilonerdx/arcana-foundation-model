@@ -407,3 +407,38 @@ def test_full_build_with_chat_probe_and_category_filter(corpus, tmp_path):
              for ln in (out / f).open(encoding="utf-8")]
     train_blob = "\n".join(k2.rec_text(r) for r in recs)
     assert all(p["question"] not in train_blob for p in probe)
+
+
+# ---- cpt_k3 (director decision 2026-12-29T00:36:00Z) ----
+def test_cap_traditions_merges_enochian_and_caps_kept_chars():
+    import random
+
+    from arcana.augcpt2 import cap_traditions, tradition_of
+    recs = [{"text": "x" * 100, "_cat": "enochiano"} for _ in range(600)]
+    recs += [{"text": "x" * 100, "_cat": "liber_loagaeth"} for _ in range(200)]
+    for t in ("cabala", "alquimia", "astrologia", "hermetismo", "goecia", "tarot", "teurgia", "golden_dawn"):
+        recs += [{"text": "x" * 100, "_cat": t} for _ in range(60)]
+    assert tradition_of("liber_loagaeth") == "enochiano"
+    kept, info = cap_traditions(recs, 0.20, random.Random(42))
+    assert info["D1"]["max_share"] <= 0.2001
+    assert info["D1"]["traditions_at_3pct"] >= 8
+    assert info["D1"]["pass"] is True
+    assert len(kept) < len(recs)
+
+
+def test_cap_traditions_off_is_identity():
+    import random
+
+    from arcana.augcpt2 import cap_traditions
+    recs = [{"text": "abc", "_cat": "cabala"}]
+    kept, info = cap_traditions(recs, 0.0, random.Random(1))
+    assert kept == recs and info == {"applied": False}
+
+
+def test_contrast_prompt_denies_drawn_tradition_without_describing_it():
+    from arcana.augcpt2 import build_prompt
+    p = build_prompt({"text": "fonte", "title": "t", "categories": ["cabala"], "_other": "golden_dawn"},
+                     ("entry", "contrast"))
+    assert "golden dawn" in p and "Não descreva" in p
+    p2 = build_prompt({"text": "fonte", "title": "t", "categories": ["cabala"]}, ("contrast",))
+    assert "comparacao" in p2  # default contrast block when no tradition was drawn
