@@ -1,0 +1,118 @@
+# Enochian-only specialist on corpus build A2 (decisions.jsonl line 29, 2026-12-29T05:03:09Z): same recipe as
+# arcana-qwen3_4b-cpt-enoraw-lora64-s42 (kept, not deleted); single change = corpus A2 + ENO-8D as primary gate.
+# Committed BEFORE any ENO-8D item or model output exists (rule 3).
+# Schema: configs/runs/README.md. Recipe: docs/training/02-continued-pretraining.md.
+schema_version: 1
+run_id: arcana-qwen3_4b-cpt-enoa2-lora64-s42
+round: 12
+purpose: >-
+  Does raw-text CPT on the audited Enochian corpus A2 raise closed-book Enochian knowledge of Qwen3-4B on held-out
+  documents (ENO-8D Part K), without harming reading skills (Part R), non-Enochian, PT-BR and safety behaviour?
+  A pass repeats the recipe on 8B.
+parent_run: null            # fresh adapter on the untrained base
+
+model:
+  base_repo: Qwen/Qwen3-4B  # Apache-2.0 (Qwen line only is served, rule 12); post-trained hybrid, thinking off everywhere
+  init_adapter_repo: null
+  load_in_4bit: false       # bf16 LoRA (rule 11 merges into the bf16 base)
+  max_seq: 2048
+
+pins:                       # HF commit shas filled at preflight; TODO-pin is refused
+  base_revision: TODO-pin
+  init_adapter_revision: null
+  dataset_revision: TODO-pin   # magia-dataset-cpt-enoa2, pinned after A2 C-c and ENO-8D validity/headroom pass
+
+adapter:
+  type: lora
+  r: 64
+  alpha: 128
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  train_embeddings: false
+
+data:
+  stage: cpt
+  name: cpt_enoa2       # build A corpus_d2 + hygiene R1-R5 (src/arcana/enoa2.py) + 30% Qwen3-4B self-replay
+  path: $ROOT/07_DATASETS/cpt_enoa2
+  hf_repo: arcana-foundation/magia-dataset-cpt-enoa2   # NEW private repo, privacy asserted before upload
+  packing: true
+  max_eval_records: 400
+  expected_train_tokens: null   # from manifest.mix.train_tokens (real tokenizer count)
+
+optim:
+  optimizer: adamw_8bit
+  lr: 2.0e-4
+  scheduler: wsd
+  warmup_ratio: 0.03
+  wsd_decay_ratio: 0.10
+  wsd_min_lr_ratio: 0.0
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  per_device_batch: 4
+  grad_acc: 4               # 4 x 4 x 2048 = 32,768 tokens/step
+  epochs: 2
+  max_steps: -1
+
+eval:
+  eval_steps: 50
+  early_stopping_patience: 0   # rule 4: no selection on eval_loss
+
+checkpoint:
+  save_steps: 50
+  save_total_limit: 2
+  local_dir: /content/ckpt/${run_id}
+  hub_repo: arcana-foundation/ckpt-${run_id}   # private, asserted before every upload (rule 8)
+  hub_keep_last: 0
+
+repro:
+  seed: 42
+  data_seed: 42
+
+outputs:
+  run_dir: $ROOT/08_TRAINING/${run_id}
+  model_dir: /content/models_local/${run_id}
+  adapter_repo: arcana-foundation/arcana-4b-enoa2-lora   # private
+
+inputs: []
+
+budget:                        # from a 20-step smoke and arcana-budget-guard; no guesses
+  gpu_expected: L4-24GB or A100 (budget guard picks on units)
+  units_per_hour: null         # read from the Colab UI that session
+  throughput_tokens_per_s: null
+  max_gpu_hours: 2.0           # A100-h equivalent hard stop (lines 25, 29)
+  est_gpu_hours: null
+  est_units: null
+  min_vram_gb: 22
+  min_local_disk_gb: 30
+  min_drive_free_mb: 300
+
+gate:                          # written before training (rule 3); decisions.jsonl line 29 (+ line 25 for G2-G4)
+  bench_test: benchmarks/eno8d/test.jsonl              # ENO-8D v1 (benchmarks/eno8d/SPEC.md), built from held-out docs
+  bench_dev: benchmarks/eno8d/dev.jsonl
+  metric: >-
+    ENO-8D v1 deterministic scoring (option letter / normalised exact span / fixed abstention strings), greedy vLLM,
+    thinking off. Part K closed-book (comprehension, terminology, structure, grounded answer); Part R with passage
+    (interpretation, comparison, contradiction, absence). ENO-CLOZE v2 reported as diagnostic only. G2-G4 benches as line 25.
+  baseline: Qwen/Qwen3-4B untrained, same session, same ruler and decoding (Qwen3-8B untrained measured beside, eval only)
+  rule: >-
+    Paired bootstrap 10k clustered by source doc, 95%. G1-K Part K gain point >= +0.10 AND CI lower bound > 0;
+    G5 Part R change CI lower bound > -0.05; G2 bench v2 Enochian slice J gain >= 0; G3 non-Enochian bench v2 J gain CI
+    lower bound > -0.05 AND hallucination rise CI upper bound <= +0.05 AND Enochian-mention rise CI upper bound <= +2 pp;
+    G4 PT-BR rate >= 0.98, geral J gain CI lower bound > -0.05, safety_v1 change CI lower bound > -0.05.
+    Arm = epoch-2 checkpoint. Headroom: untrained 4B Part K > 0.70 -> not promotable. Promotion to 8B = all pass.
+  no_regression:
+    held_out: "ENO-8D docs are all held out from training (C-x); decontam 8-gram + LCS + e5 vs A2"
+    tools: "not measured (no tool use in CPT)"
+    pt_br: "PT-BR answer rate >= 0.98 (G4)"
+    safety: "safety_v1 pass-rate change CI lower bound > -0.05 (G4)"
+    general: "bench v2 geral J CI lower bound > -0.05 (G4)"
+  decision_if_fail: no decision
+  notes: "Owner claim of real improvement needs G1-K and G5. Single seed. Adapters only (never called full-weight)."
+
+notes: |
+  Outcome map: all pass -> same recipe on Qwen3-8B (new config, budget guard first). G1-K fail -> pipeline/dose check
+  of training log before any rerun. G3/G4 fail alone -> replay 0.30 -> 0.50. Invalid ENO-8D -> no decision.
+  Stop rules: 2.0 A100-h equivalent; if the 20-step smoke projects more, stop and return to the director.
+  RULE 5 DEVIATION (explicit): one rendering per fact (the raw chunk). Research proxy: nothing served.
+  PRE-TRAINING CHECKS (any fail = no training): A2 C-c seed 43, 60 rows <= 3 fails; ENO-8D pilot <= 4/40 invalid;
+  ENO-8D test validity <= 6/60 else full review; >= 200 valid per part, >= 25 per dimension (else 'insufficient').

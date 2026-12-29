@@ -4,12 +4,19 @@ Decision: `results/decisions.jsonl` line 28 (2026-12-29T04:56:54Z). Owner direct
 Enochian only; evaluation must not be sentence completion alone; no invented items; held-out from training.
 This spec is fixed **before any item or model output exists**. Changes need a new director decision.
 
-## Role
+## Role (amended by decision line 29, 2026-12-29T05:03:09Z, before any item exists)
 
-ENO-8D sits **beside** ENO-CLOZE v2 (insertion / absorption ruler). It does not replace it.
-Gate use: G5 (no harm): Part K and Part R accuracy change, 95% CI lower bound > −0.05 each
-(item bootstrap 10,000, clustered by source doc). The claim "real improvement, not memorisation"
-needs G1b pass **and** Part K gain CI lower bound > 0.
+ENO-8D is the **primary gate**. ENO-CLOZE v2 is retired as a gate (64 / 57 valid test items < 200,
+line 27 rule) and is reported only as a diagnostic with CI; it never gates or selects.
+
+- **G1-K:** Part K accuracy gain ≥ +0.10 **and** doc-clustered paired-bootstrap 95% CI lower bound > 0
+  (10,000 resamples, clustered by source doc).
+- **G5:** Part R accuracy change, 95% CI lower bound > −0.05.
+- G2, G3, G4, the pre-declared epoch-2 arm and the 2.0 A100-h hard stop: unchanged from line 25.
+- Headroom: if untrained Qwen3-4B scores > 0.70 on test Part K, the run cannot be promoted.
+- The claim "real improvement, not memorisation" to the owner needs G1-K **and** G5.
+
+Superseded text (line 28, kept for the record): ENO-8D beside the cloze, G5 on Parts K and R, claim via G1b.
 
 ## Sources
 
