@@ -692,3 +692,20 @@ Equilíbrio por rótulo (D1) aprovado: maior tradição 7,7%, 18 tradições aci
 
 ### 23.4 Consequências além deste teste
 O equilíbrio D1 foi medido com os mesmos rótulos ruins, então vale menos do que parecia. E os corpora anteriores gerados pelo professor (cpt_k2, o corpus enoquiano do E1, a rodada 10) usaram o mesmo cabeçalho com rótulos e o mesmo filtro só lexical. **Uma taxa parecida de afirmações sem apoio é uma explicação plausível, ainda não testada, para as atribuições enoquianas falsas do E1.** É hipótese, não achado.
+
+## 24. Gerador v2: piloto de 130 trechos e auditoria do corpus do E1 (2026-12-29)
+
+### 24.1 O corpus do E1 também era ruim (leitura preliminar)
+Lendo 36 de 72 linhas do corpus que treinou o E1 (leitura minha, não cega): 17/36 (47%) com afirmações sem apoio, 2/36 (5,6%) com atribuição falsa e 3 fora do domínio. **As duas atribuições falsas inserem "enoquiano"** onde a fonte não diz: um presidente da Goécia chamado de "daemon enoquiano" e entidades venusianas descritas como "híbridas enoquianas". É exatamente o vício que o E1 mostrou depois de treinado. Pelos limites fixados antes, a qualidade do corpus é uma explicação plausível para o fracasso do E1. Ressalvas: leitura não cega, um só leitor, metade da planilha.
+
+### 24.2 Piloto do gerador v2
+Mesmo conjunto de 130 trechos do v1, mesmo professor. 0,18 h de A100, 2,3 unidades. O classificador por trecho marcou 123 no domínio e 7 fora (ficção, cosméticos etc.). **Pelo conteúdo, o enoquiano é 24% dos trechos** — as etiquetas por palavra-chave mostravam 5,7%, então o corpus "equilibrado" do v1 era, na verdade, pesado em enoquiano.
+
+Portões: **S-c reprovado** — só 39,0% dos trechos mantiveram ao menos uma frase (limite 40%). **S-b sem decisão** — a planilha chegou a 58 linhas, não 60, porque sobraram 10 de pergunta e resposta. S-a ainda não rodou.
+
+### 24.3 A causa é o NLI, não o prompt v2
+Motivos de descarte por frase: "contradição" do NLI 1.037, nome não encontrado 389, NLI "não implicado" 335. Leitura cega pré-registrada de 20 frases descartadas: **14 eram corretas (70%)**, 4 parcialmente, 0 inventadas, 2 lixo. Dois defeitos: (1) o modelo NLI falha entre línguas — 7 de 8 frases em português sobre fonte em inglês ou latim eram corretas, inclusive traduções literais; (2) o filtro marca contradição se *qualquer* janela da fonte contradiz a frase, e modelos NLI costumam chamar de contradição frases sobre assuntos diferentes. Isso é falha de agregação, não de limiar.
+
+Correção à leitura do auditor: as respostas "cortadas no meio" que ele viu são artefato do registro, que guarda só os primeiros 200 caracteres de cada frase descartada (382 de 2.019 têm exatamente 200). O texto gerado não estava cortado.
+
+**Nenhum treino. Decisão do diretor pendente.**

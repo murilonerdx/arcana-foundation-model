@@ -1,0 +1,33 @@
+{
+  "run": "cpt_k3 generator v2 pilot (scripts/k3_pilot.sh @ c9f0071), decision 2026-12-29T01:54:17Z option D",
+  "window_utc": ["02:06:27", "02:16:59"],
+  "cost": {"a100_h": 0.18, "units": 2.3},
+  "pool": "first 130 chunks of the v1 selection (same seed and args); same teacher (Mistral-Small-3.2 fp8, sha 95a6d26c), same decoding",
+  "classifier": {"n": 130, "domain": 123, "non_domain": 7, "unparsed": 0,
+                 "traditions_in_domain": {"enochiano": 29, "grimorios_goetia": 23, "astrologia": 11, "gnosticismo_mistica_crista": 11, "cabala": 7, "outro_esoterico": 7, "projecao_astral": 5, "hermetismo": 4, "rosacruz_teosofia": 4, "teurgia_neoplatonismo": 4, "tradicionalismo": 4, "bruxaria_popular": 3, "historia_estudos": 3, "alquimia": 3, "thelema": 2},
+                 "reading": "by content Enochian is 29/123 = 23.6% of the pool; the keyword strata had shown it at 5.7%, so the v1 'balanced' corpus was Enochian-heavy by content. S-a (blinded 60-chunk check of these labels) has NOT been run yet."},
+  "teacher_v2": {"kept_renderings": {"lesson": 24, "relations": 20, "entry": 19, "reverse": 13, "qa": 10, "chat_qa": 34},
+                 "renderings_dropped_grounding_lost_gt40": 519, "renderings_kept": 86,
+                 "dropped_sentences_by_reason": {"nli_contradiction": 1037, "name": 389, "nli_not_entailed": 335, "meta": 134, "entity": 54, "relation_missing_entity": 54, "number": 13, "roman": 3},
+                 "nli_model": "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7 @ b5113eb3"},
+  "gates": {
+    "S_c": {"rule": ">= 40% of pilot chunks keep >= 1 rendering", "value": "48/123 = 39.0%", "verdict": "FAIL"},
+    "S_b": {"rule": "D3 <= 3/60 ungrounded on 60 rows", "value": "sheet reached only 58 rows (qa kept 10)", "verdict": "NO DECISION by rule (fewer than 60 rows)"},
+    "S_a": {"verdict": "not run yet"}
+  },
+  "s_c_follow_up_blind_read": {
+    "rule": "pre-registered: on S-c fail the auditor reads 20 dropped sentences blind; the NLI threshold is not tuned",
+    "n": 20, "grounded": 14, "partly": 4, "ungrounded": 0, "junk": 2,
+    "wrongly_dropped": "14/20 = 70% (Wilson 95% about 48-86%)",
+    "patterns": [
+      "cross-language: 8 rows had an English or Latin source and a Portuguese sentence; 7 of 8 were grounded, several near-literal translations (Saturn rules lead) - the NLI model fails across languages",
+      "the filter flags 'contradiction' if ANY two-sentence window of the source contradicts the sentence (src/arcana/augcpt2.py NLIFilter.issues takes the max contradiction over all windows); NLI models often call unrelated statements contradictions, so almost any sentence is contradicted by some unrelated window - an aggregation flaw, not a threshold",
+      "reverse pairs scored as one two-sentence unit; 3 of 4 grounded, 1 real 'Aquele que...' addition",
+      "fragments from sentence splitting (abbreviations, list items); one garbage OCR chunk reached the teacher"
+    ],
+    "correction_to_the_read": "the auditor reported Q&A answers 'cut off mid-word'. That is a logging artefact: pilot_review.jsonl stores dropped sentences truncated to 200 characters (augcpt2.py line ~839, t[:200]); 382 of 2,019 logged drops are exactly 200 characters. The generated text itself is not truncated.",
+    "limits": "one LLM reader, not blind to the drop decision, abridged chunks, n = 20"
+  },
+  "side_flag": "the auditor noted that renderings can carry names of people found in the source (course authors in handouts, historical figures). CLAUDE.md: 'Do not use names of people found in the source material'. Historical figures are core domain content; private authors of course handouts are not. Needs an explicit rule in the generator (owner's interpretation).",
+  "verdict": "The pilot did not clear its gates. The cause is the NLI step itself (cross-language failure plus any-window contradiction), not the v2 prompt. No training. Director decision required."
+}
