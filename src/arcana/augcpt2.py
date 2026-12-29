@@ -448,7 +448,19 @@ CONTRAST_OTHER = ('- "contraste": objeto {"tipo": "equivoco", "texto": 4 a 6 fra
 
 
 def trad_label(cat: str) -> str:
-    return str(cat).replace("_", " ").strip().lower()
+    """Readable tradition name for a stratum: last path segment ("OCULTISMO/GOLDEN_DAWN" -> "golden dawn")."""
+    return str(cat).split("/")[-1].replace("_", " ").strip().lower()
+
+
+def _cat_key(cat: str) -> str:
+    """Case-insensitive, path-aware key: "OCULTISMO/LIBER_LOAGAETH" and "liber_loagaeth" -> "LIBER_LOAGAETH"."""
+    return str(cat).strip().split("/")[-1].upper()
+
+
+def is_tradition(cat: str) -> bool:
+    """Only esoteric traditions can be denied in a contrast rendering; general strata (history, philosophy,
+    linguistics, unclassified) are not traditions and would produce nonsense like 'attributed to unclassified'."""
+    return str(cat).strip().upper().startswith("OCULTISMO/") or _cat_key(cat) in ENOCHIAN_GROUP
 
 
 def build_prompt(c: dict, kinds: tuple[str, ...]) -> str:
@@ -847,12 +859,13 @@ def read_replay(cpt_dir, heldout: set[str], rnd: random.Random) -> tuple[list[di
     return rows, why
 
 
-ENOCHIAN_GROUP = {"enochiano", "liber_loagaeth"}
+ENOCHIAN_GROUP = {"ENOCHIANO", "LIBER_LOAGAETH"}  # compared against _cat_key (upper-case last path segment)
 
 
 def tradition_of(cat: str) -> str:
-    """Traditions for the cap: Enochian and Liber Loagaeth count as ONE tradition (director decision)."""
-    return "enochiano" if norm_cat(cat) in ENOCHIAN_GROUP else norm_cat(cat)
+    """Traditions for the cap: Enochian and Liber Loagaeth count as ONE tradition (director decision). The real
+    corpus categories are upper-case paths ("ENOCHIANO", "OCULTISMO/LIBER_LOAGAETH"), so the match is on _cat_key."""
+    return "ENOCHIANO" if _cat_key(cat) in ENOCHIAN_GROUP else norm_cat(cat)
 
 
 def cap_traditions(recs: list[dict], cap: float, rnd: random.Random) -> tuple[list[dict], dict]:
@@ -984,7 +997,7 @@ def run(a, backend=None) -> int:
         return 0
 
     if a.contrast_trad:
-        trads = sorted({tradition_of(c["_stratum"]) for c in sel})
+        trads = sorted({tradition_of(c["_stratum"]) for c in sel if is_tradition(c["_stratum"])})
         for c in sel:
             own = tradition_of(c["_stratum"])
             pool = [t for t in trads if t != own] or trads

@@ -414,11 +414,14 @@ def test_cap_traditions_merges_enochian_and_caps_kept_chars():
     import random
 
     from arcana.augcpt2 import cap_traditions, tradition_of
-    recs = [{"text": "x" * 100, "_cat": "enochiano"} for _ in range(600)]
-    recs += [{"text": "x" * 100, "_cat": "liber_loagaeth"} for _ in range(200)]
-    for t in ("cabala", "alquimia", "astrologia", "hermetismo", "goecia", "tarot", "teurgia", "golden_dawn"):
-        recs += [{"text": "x" * 100, "_cat": t} for _ in range(60)]
-    assert tradition_of("liber_loagaeth") == "enochiano"
+    # real corpus category names: upper-case paths (a lower-case-only test once passed while the merge was broken)
+    recs = [{"text": "x" * 100, "_cat": "ENOCHIANO"} for _ in range(600)]
+    recs += [{"text": "x" * 100, "_cat": "OCULTISMO/LIBER_LOAGAETH"} for _ in range(200)]
+    for t in ("CABALA", "ALQUIMIA", "ASTROLOGIA", "HERMETISMO", "GOETIA", "THELEMA", "TEURGIA", "GOLDEN_DAWN"):
+        recs += [{"text": "x" * 100, "_cat": f"OCULTISMO/{t}"} for _ in range(60)]
+    assert tradition_of("OCULTISMO/LIBER_LOAGAETH") == "ENOCHIANO"
+    assert tradition_of("liber_loagaeth") == "ENOCHIANO"
+    assert tradition_of("ENOCHIANO") == "ENOCHIANO"
     kept, info = cap_traditions(recs, 0.20, random.Random(42))
     assert info["D1"]["max_share"] <= 0.2001
     assert info["D1"]["traditions_at_3pct"] >= 8
@@ -433,6 +436,14 @@ def test_cap_traditions_off_is_identity():
     recs = [{"text": "abc", "_cat": "cabala"}]
     kept, info = cap_traditions(recs, 0.0, random.Random(1))
     assert kept == recs and info == {"applied": False}
+
+
+def test_is_tradition_excludes_general_strata():
+    from arcana.augcpt2 import is_tradition, trad_label
+    assert is_tradition("OCULTISMO/GOLDEN_DAWN") and is_tradition("ENOCHIANO")
+    assert not is_tradition("NAO_CLASSIFICADO") and not is_tradition("HISTORIA/FILOSOFIA")
+    assert not is_tradition("CIENCIA/LINGUISTICA")
+    assert trad_label("OCULTISMO/GOLDEN_DAWN") == "golden dawn"
 
 
 def test_contrast_prompt_denies_drawn_tradition_without_describing_it():
