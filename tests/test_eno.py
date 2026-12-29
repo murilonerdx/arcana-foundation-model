@@ -81,3 +81,20 @@ def test_a2_rules():
     nums = " ".join(str(i) for i in range(60)) + " indice remissivo termos"
     assert clean_a2(nums, lex)[1] == "R5_digits"
     assert clean_a2(nums + " BATAIVAH", lex)[1] is None
+
+
+def test_a3_rules():
+    from arcana.enoa3 import clean_a3
+    body = "A Torre de Vigia do Leste governa o ar e seus anjos menores segundo a Grande Tabua de Enoque. " * 2
+    t, why, _ = clean_a3("Frater Alguem Nome escreve:\n" + body)
+    assert why is None and "Frater" not in t and "Alguem" not in t
+    t, _, _ = clean_a3("Segundo [autor] Silva, a chave abre.\n" + body)
+    assert "[autor]" in t and "Silva" not in t
+    t, _, _ = clean_a3("Traduzido por Fulano Tal\n" + body)
+    assert "Fulano" not in t
+    t, _, _ = clean_a3("Sobrenome, Nome. Titulo do Livro. 1994 Editora.\nISBN 978-0\n" + body)
+    assert "Sobrenome" not in t and "ISBN" not in t
+    t, _, _ = clean_a3(body + "<hr/><hr/><hr/>")
+    assert "<hr" not in t
+    assert clean_a3("Neste livro voce vai ver " + body)[1] == "R9b_advert"
+    assert clean_a3("<hr/>" * 20 + " 12")[1] == "R4_short"
