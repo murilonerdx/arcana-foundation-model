@@ -50,13 +50,13 @@ cp /content/$RUN.pinned.yaml "$LOGS/"
 
 # 3. smoke + projection (stop rule 2.0 A100-h)
 python3 -m arcana.train --run /content/$RUN.pinned.yaml --root /content --smoke 20 > /content/eno_smoke.log 2>&1 || fail "smoke"
-python3 -m arcana.train --run /content/$RUN.pinned.yaml --root /content --estimate /content/08_TRAINING/$RUN/smoke.json \
+python3 -m arcana.train --run /content/$RUN.pinned.yaml --root /content --estimate /content/08_TRAINING/$RUN/smoke.json --dataset "$DS" \
   > /content/eno_estimate.log 2>&1 || fail "estimate"
 cat /content/eno_estimate.log | tail -5
 python3 - /content/eno_estimate.log <<'PY' || { say "ENO_TRAIN_OVER_BUDGET"; finish; exit 0; }
 import re, sys
 t = open(sys.argv[1]).read()
-m = re.findall(r'"?(?:est_gpu_hours|gpu_hours)"?\s*[:=]\s*([0-9.]+)', t)
+m = re.findall(r'"?hours"?\s*[:=]\s*([0-9.]+)', t)
 h = float(m[-1]) if m else 0.0
 print("PROJECTED_GPU_HOURS", h)
 sys.exit(0 if h <= 2.0 else 3)
