@@ -25,9 +25,9 @@ hf_hub_download("arcana-foundation/arcana-rag-index", "12_RAG/chunks.jsonl", rep
 hf_hub_download("arcana-foundation/arcana-train-inputs", "02_INVENTORY/catalog.jsonl", repo_type="dataset", local_dir="/content/p0_src")
 print("EP_INPUTS ok")
 PY
-python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVALUATION/P0/bv3 \
+python3 scripts/sync_artifacts_hf.py pull "$HFA" 07_DATASETS/probe_eno_v1 11_EVALUATION/P0/bench_v3_drafts \
   11_EVALUATION/K3/rawc_prep_private >/dev/null || fail "pull"
-BV=$HFA/11_EVALUATION/P0/bv3
+BV=$HFA/11_EVALUATION/P0/bench_v3_drafts
 for f in "$SRC/12_RAG/chunks.jsonl" "$BV/drafts_dev.jsonl" "$BV/drafts_test.jsonl" \
          "$HFA/07_DATASETS/probe_eno_v1/probe_test.jsonl" "$HFA/11_EVALUATION/K3/rawc_prep_private/relabel/relabel_sheet.jsonl"; do
   [ -s "$f" ] || fail "missing $f"; done
