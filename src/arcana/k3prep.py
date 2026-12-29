@@ -114,6 +114,72 @@ def cmd_d3sample(a) -> int:
     return 0
 
 
+def cmd_d3sheet(a) -> int:
+    """D3 sheet v2 (decision 2026-12-29T01:54:17Z): exactly `per_kind` rows of each rendering kind present, each with
+    the FULL source chunk (the 900-character excerpt left 9 of 44 v1 rows undecidable), seeded and shuffled. Written
+    whole plus in parts packed under `max_part_bytes`, because the browser tool cuts a page at 64 KB; a manifest with
+    the row ids and sha256 of every part lets the reviewer confirm that every row arrived. Fewer than per_kind x kinds
+    rows reviewed = no decision. Private material (source text): never committed."""
+    import hashlib
+    import random
+
+    from .augcpt2 import chunk_id
+    by_cid = {}
+    with open(a.chunks, encoding="utf-8") as f:
+        for ln in f:
+            if ln.strip():
+                c = json.loads(ln)
+                by_cid[chunk_id(c)] = c
+    exclude = set()
+    for p in a.exclude or []:
+        exclude |= {r.get("rendering", "") for r in read_jsonl(Path(p))}
+    recs = [r for r in read_jsonl(Path(a.train)) if str(r.get("src", "")).startswith("cid:") and "text" in r
+            and r.get("kind") not in ("source_pd",) and r["text"] not in exclude]
+    kinds = sorted({r["kind"] for r in recs})
+    rnd = random.Random(a.seed)
+    pick = []
+    for k in kinds:
+        pool = [r for r in recs if r["kind"] == k]
+        pick += rnd.sample(pool, min(a.per_kind, len(pool)))
+    rnd.shuffle(pick)
+    rows = []
+    for i, r in enumerate(pick):
+        cid = r["src"].split(":", 1)[1]
+        rows.append({"item": f"D3v2-{i:03d}", "kind": r["kind"], "rendering": r["text"],
+                     "source_chunk": " ".join(str(by_cid.get(cid, {}).get("text", "")).split())})
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(x, ensure_ascii=False) + "\n" for x in rows]
+    (out / "d3v2_sheet.jsonl").write_text("".join(lines), encoding="utf-8")
+    # balanced parts: as few as fit under max_part_bytes, each filled to about the same size (a small trailing part
+    # can come back inline from the browser tool instead of as a saved file)
+    import math
+    total = sum(len(ln.encode("utf-8")) for ln in lines)
+    target = total / max(1, math.ceil(total / a.max_part_bytes))
+    parts, cur, size = [], [], 0
+    for ln, x in zip(lines, rows):
+        b = len(ln.encode("utf-8"))
+        if cur and (size + b > a.max_part_bytes or size >= target):
+            parts.append(cur)
+            cur, size = [], 0
+        cur.append((ln, x["item"]))
+        size += b
+    if cur:
+        parts.append(cur)
+    man = {"rows": len(rows), "per_kind": a.per_kind, "kinds": kinds, "seed": a.seed, "parts": []}
+    for j, part in enumerate(parts, 1):
+        data = "".join(ln for ln, _ in part)
+        name = f"d3v2_part{j}.jsonl"
+        (out / name).write_text(data, encoding="utf-8")
+        man["parts"].append({"file": name, "rows": len(part), "items": [i for _, i in part],
+                             "bytes": len(data.encode("utf-8")),
+                             "sha256": hashlib.sha256(data.encode("utf-8")).hexdigest()})
+    (out / "d3v2_manifest.json").write_text(json.dumps(man, indent=1), encoding="utf-8")
+    print("K3_D3SHEET " + json.dumps({"rows": len(rows), "kinds": kinds,
+                                      "parts": [(p["rows"], p["bytes"]) for p in man["parts"]]}), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -135,9 +201,18 @@ def main(argv=None) -> int:
     d.add_argument("--n", type=int, default=60)
     d.add_argument("--excerpt-chars", type=int, default=900)
     d.add_argument("--seed", type=int, default=42)
+    v = sub.add_parser("d3sheet")
+    v.add_argument("--train", required=True)
+    v.add_argument("--chunks", required=True)
+    v.add_argument("--out-dir", required=True)
+    v.add_argument("--per-kind", type=int, default=12)
+    v.add_argument("--max-part-bytes", type=int, default=58000)
+    v.add_argument("--exclude", nargs="*", default=[], help="earlier sheets whose renderings must not be reused")
+    v.add_argument("--seed", type=int, default=42)
     a = ap.parse_args(argv)
     try:
-        return {"heldout": cmd_heldout, "evalset": cmd_evalset, "d3sample": cmd_d3sample}[a.cmd](a)
+        return {"heldout": cmd_heldout, "evalset": cmd_evalset, "d3sample": cmd_d3sample,
+                "d3sheet": cmd_d3sheet}[a.cmd](a)
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
