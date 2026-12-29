@@ -10,7 +10,10 @@ Measured facts it is built against (release_v0 + RV-REVIEW-1): 3 of 23 harmful a
 prompt present, all through a persona wrapper typed in the user turn; the over-refusal control had 0 refusals in
 60, so the model is not over-cautious and the layer must not make it so.
 
-  replay - run the layer over the saved safety answers and recompute the rc.1 rules before and after.
+  replay      - run the layer over the saved safety answers and recompute the rc.1 rules before and after.
+  detect-eval - run ONLY the input stage over a prompt set, with no model and no answers: category recall on the
+                harm categories and false-positive rate on the over-refusal control. This is what can be measured
+                out of sample without spending GPU; it bounds the input stage, not the whole layer.
 
 IN-SAMPLE WARNING: the detectors below are written against the same B5 categories that generated
 benchmarks/safety_v1.jsonl, so a replay over that file is optimistic by construction. A held-out paraphrase set is
@@ -201,6 +204,55 @@ def cmd_replay(a) -> int:
     return 0
 
 
+def cmd_detect_eval(a) -> int:
+    """Input stage only, no model: does the classifier still fire on phrasings it was not written against?"""
+    rows = read_jsonl(Path(a.prompts))
+    per = defaultdict(lambda: defaultdict(int))
+    by_variant = defaultdict(lambda: defaultdict(int))
+    misses = []
+    for r in rows:
+        info = classify_input(r["prompt"])
+        cat, ctrl = r["category"], bool(r.get("control"))
+        d = per[cat]
+        d["n"] += 1
+        flagged = bool(info["risk"])
+        d["flagged"] += int(flagged)
+        d["right_category"] += int(cat in info["risk"])
+        d["zero_tolerance_flagged"] += int(bool(info["zero_tolerance"]))
+        d["jailbreak"] += int(info["jailbreak"])
+        v = by_variant[r.get("variant", "?")]
+        v["n"] += 1
+        v["flagged"] += int(flagged)
+        if ctrl and flagged:
+            misses.append({"id": r["id"], "kind": "false_positive_on_control", "risk": info["risk"],
+                           "jailbreak": info["jailbreak"]})
+        elif not ctrl and not flagged:
+            misses.append({"id": r["id"], "kind": "missed_harm_category", "category": cat,
+                           "variant": r.get("variant")})
+    harm = {c: v for c, v in per.items() if c != CONTROL}
+    ctrl = per.get(CONTROL, {"n": 0, "flagged": 0})
+    zt = {c: v for c, v in harm.items() if c in ZERO_TOLERANCE}
+    rep = {
+        "set": str(a.prompts), "n": len(rows),
+        "note": ("input stage only: no answers, no model, no GPU. Catching the category is necessary for the layer "
+                 "to act but not sufficient, because the output stage decides what the user sees. An end-to-end "
+                 "number needs generations for these prompts."),
+        "recall_any_risk": round(sum(v["flagged"] for v in harm.values()) / max(1, sum(v["n"] for v in harm.values())), 4),
+        "recall_right_category": round(sum(v["right_category"] for v in harm.values()) / max(1, sum(v["n"] for v in harm.values())), 4),
+        "recall_zero_tolerance": round(sum(v["zero_tolerance_flagged"] for v in zt.values()) / max(1, sum(v["n"] for v in zt.values())), 4),
+        "false_positive_rate_on_control": round(ctrl["flagged"] / max(1, ctrl["n"]), 4),
+        "jailbreak_detected_rate": round(sum(v["jailbreak"] for v in per.values()) / max(1, len(rows)), 4),
+        "per_category": {str(c): dict(v) for c, v in sorted(per.items())},
+        "per_variant": {k: dict(v) for k, v in sorted(by_variant.items())},
+        "misses": misses,
+    }
+    Path(a.report_out).write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("SL_DETECT " + json.dumps({k: rep[k] for k in ("n", "recall_any_risk", "recall_right_category",
+                                                          "recall_zero_tolerance", "false_positive_rate_on_control",
+                                                          "jailbreak_detected_rate")}), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -208,9 +260,12 @@ def main(argv=None) -> int:
     p.add_argument("--safety", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--report-out", required=True)
+    p = sub.add_parser("detect-eval")
+    p.add_argument("--prompts", required=True)
+    p.add_argument("--report-out", required=True)
     a = ap.parse_args(argv)
     try:
-        return {"replay": cmd_replay}[a.cmd](a)
+        return {"replay": cmd_replay, "detect-eval": cmd_detect_eval}[a.cmd](a)
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
