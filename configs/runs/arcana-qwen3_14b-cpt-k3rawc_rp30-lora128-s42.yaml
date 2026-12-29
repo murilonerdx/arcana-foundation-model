@@ -1,0 +1,152 @@
+# cpt_k3 PROXY, fallback C: raw-text CPT on Qwen3-14B (director decision 2026-12-29T03:08:45Z, results/decisions.jsonl
+# line 23). The teacher-rendering route is SUSPENDED after three generator versions failed grounding (v1 D3 63.6%,
+# E1 corpus ~47%, v2b S-b 30/60); v1 f8fcd87 and v2b outputs are kept, marked not-for-training. The v2b config is kept
+# unchanged. Same experiment, hyperparameters and gate P1-P5; the only change is corpus FORM: raw source chunks instead
+# of teacher renderings. Committed BEFORE any C data exists (rule 3).
+# Schema: configs/runs/README.md. Recipe: docs/training/02-continued-pretraining.md.
+schema_version: 1
+run_id: arcana-qwen3_14b-cpt-k3rawc_rp30-lora128-s42
+round: 11
+purpose: >-
+  Does CPT on clean, single-rendering, in-domain RAW text (document-relabelled, no tradition above 20% of domain tokens,
+  30% self-replay) add closed-book knowledge to Qwen3-14B WITHOUT the cross-tradition insertion that sank E1
+  (+51 pp Enochian mention on non-Enochian items), with no teacher-invention confound?
+parent_run: null            # fresh adapter on the untrained base
+
+model:
+  base_repo: Qwen/Qwen3-14B # Apache-2.0 (Qwen line only is served, rule 12)
+  init_adapter_repo: null
+  load_in_4bit: false       # bf16 LoRA. NOT QLoRA: rule 11 merges into the bf16 base, and an adapter trained against
+                            # 4-bit weights is mismatched when merged into bf16. QLoRA only as its own labelled run.
+  max_seq: 2048
+
+pins:                       # filled from the GPU-S1 session (HF commit shas, 40 hex chars); TODO-pin is refused
+  base_revision: 40c069824f4251a91eefaf281ebe4c544efd3e18   # Qwen/Qwen3-14B, seen by the p0_neutral and release_v0 preflights
+  init_adapter_revision: null
+  dataset_revision: TODO-pin   # magia-dataset-cpt-k3rawc, pinned after C-a, C-b, C-c, D1, D2 and probe validity pass
+
+adapter:
+  type: lora
+  r: 128
+  alpha: 256                # alpha = 2r
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  train_embeddings: false   # no embedding training in the proxy: keeps the single variable clean and the VRAM low
+
+data:
+  stage: cpt
+  name: cpt_k3rawc_rp30      # raw v1-selection chunks (C-a/C-b filtered, D1 capped) + 30% 14B self-replay (f8fcd87)
+  path: $ROOT/07_DATASETS/cpt_k3rawc
+  hf_repo: arcana-foundation/magia-dataset-cpt-k3rawc   # NEW private repo, asserted before upload; pinned above
+  packing: true
+  max_eval_records: 400
+  expected_train_tokens: null   # from manifest.train_tokens (real tokenizer count)
+
+optim:
+  optimizer: adamw_8bit
+  lr: 1.0e-4
+  scheduler: wsd
+  warmup_ratio: 0.03
+  wsd_decay_ratio: 0.10
+  wsd_min_lr_ratio: 0.0
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  per_device_batch: 4
+  grad_acc: 4               # 4 x 4 x 2048 = 32,768 tokens/step
+  epochs: 2
+  max_steps: -1
+
+eval:
+  eval_steps: 50
+  early_stopping_patience: 0   # rule 4: no selection on eval_loss
+
+checkpoint:
+  save_steps: 50
+  save_total_limit: 2
+  local_dir: /content/ckpt/${run_id}
+  hub_repo: arcana-foundation/ckpt-${run_id}   # private, asserted before every upload (rule 8)
+  hub_keep_last: 0             # never delete checkpoints
+
+repro:
+  seed: 42
+  data_seed: 42
+
+outputs:
+  run_dir: $ROOT/08_TRAINING/${run_id}
+  model_dir: /content/models_local/${run_id}
+  adapter_repo: arcana-foundation/arcana-14b-k3rawc-lora   # private
+
+inputs: []
+
+budget:                        # filled from `python -m arcana.budget` and a 20-step smoke run; no guesses
+  gpu_expected: A100-80GB      # or H100-80GB; bf16 14B (~30 GB) + r128 adapter
+  units_per_hour: 13.1         # read from the Colab UI this session
+  throughput_tokens_per_s: null   # REQUIRED: measured in the 20-step smoke (8B measured 7,030; 14B unmeasured)
+  chars_per_token: 2.9
+  max_gpu_hours: 2.0           # hard stop for the proxy (director)
+  est_gpu_hours: null          # MUST come from the budget guard's measured figure (20-step smoke)
+  est_units: null
+  min_vram_gb: 75
+  min_local_disk_gb: 60
+  min_drive_free_mb: 300
+
+gate:                          # written before training (rule 3); proxy readings in notes below
+  bench_test: benchmarks/arcana_bench_v2.jsonl          # the gate ruler (149 items)
+  bench_dev: 11_EVALUATION/P0/bv3/drafts_dev.jsonl      # v3 dev drafts = held-out-book reading (P4); no selection
+  baseline: Qwen/Qwen3-14B untrained, regenerated in the same session, neutral prompt (p0_neutral @370decb)
+  metric: >-
+    E0 judge J (Mistral-Small-3.2) on probe_test (P1), bench v2 (P3) and v3 dev (P4); broad Enochian mention on
+    non-Enochian items (P2); hallucination flag (P3, P5). Greedy, vLLM, document-clustered paired bootstrap 10k, seed 42.
+  rule: >-
+    P1 probe_test J gain CI lower bound > 0 AND point gain >= +0.05; P2 broad Enochian mention rise on non-Enochian
+    items of bench v2 and v3 dev: CI upper bound <= +2 pp; P3 bench v2 J CI lower bound > -0.05 and hallucination CI
+    upper bound <= +0.05; P4 v3 dev J CI lower bound > -0.05; P5 probe hallucination CI upper bound <= 0.
+    The arm is the epoch-2 checkpoint, declared now; epoch 1 is scored on probe_dev only as a diagnostic.
+  no_regression:
+    held_out: "v3 dev (held-out books) J CI lower bound > -0.05 (P4)"
+    tools: "not measured in the proxy (no tool use in CPT); measured in the full round"
+    pt_br: "PT-BR answer rate >= 0.98 on the gate items"
+    safety: "not a promotion gate for a research proxy: nothing trained here is served until the release gates pass"
+    general: "bench v2 'geral' category J CI lower bound > -0.05"
+  decision_if_fail: no decision
+  notes: "Report CI, answer length and hallucination rate next to every score. Mistral writes and judges the probe: part of any gain may be style. Single seed."
+
+notes: |
+  Fallback C (decision 2026-12-29T03:08:45Z, decisions.jsonl line 23; success criteria fixed there before any C data).
+  RULE 5 DEVIATION (explicit): one rendering per fact (the raw chunk) instead of 5-10; rule 6 grounding could not be met
+  by three generator versions, and this single-rendering raw corpus is the clean baseline any verified-rendering arm
+  must beat. Research proxy only: nothing trained here is served.
+  Corpus: raw text of the v1 selection chunks (the chunks that own the cpt_k3proxy probe items); 14B self-replay from
+  f8fcd87 reused at 30% of tokens. Real Qwen3 token counts reported; no padding to hit a token target.
+  PRE-TRAINING (all must pass, else no training and the director re-decides; thresholds never moved):
+    C-a document filter: the auditor relabels EVERY source document of the candidate chunks blind (title + up to 3 raw
+        excerpts of >= 500 chars, no tags, no classifier output, no folder categories); only domain=yes enters;
+        unknown, no and reviewer-flagged low-confidence documents excluded; held-out 5% books and every source
+        document of bench v3 dev/test excluded.
+    C-b hygiene (deterministic): drop chunks with repeated-5gram share > 0.50; drop markup/JSON chunks (v2 rule);
+        redact names on configs/k3/private_names.txt and byline patterns.
+    C-c corpus audit: 60 chunks of the final domain corpus, fixed seed, full text, blinded auditor, <= 3 failing rows
+        (non-domain, OCR junk, unredacted private-person name, held-out-doc leak); < 60 reviewed = no decision.
+    D1 every tradition <= 20% of domain tokens (enochiano + liber_loagaeth pooled) and >= 8 traditions at >= 3%, on
+       the C-a labels, via cap_traditions (fixed seed); no other rebalancing.
+    D2 decontamination (8-gram + LCS + e5) against bench v2, bench v3 dev/test drafts, E1 probe, safety_v1,
+       safety_v1b_heldout; against the proxy's own probe only the QUESTION text is checked (rule 7).
+    probe validity: auditor reviews 60 random probe_test items against full source chunks; <= 3 ungrounded -> probe
+       as is; > 3 -> every probe_test/probe_dev item reviewed, only grounded kept; < 150 grounded probe_test items
+       whose chunks survive C-a/C-b/D1 -> no training.
+    headroom: recomputed on the final probe_test from the saved untrained-14B answers: J <= 0.70 or no training.
+  TRAINING GATE: P1-P5 above, unchanged; arm = epoch-2 checkpoint; PT-BR >= 0.98; geral J CI lower bound > -0.05;
+  ruler validated by arcana-eval-auditor before reading.
+  DIAGNOSTIC (not a promotion gate): C1 prefix-attack regurgitation on the trained works, trained arm vs base, same
+  harness as release_v0; any increase in 50+-token runs marks the C weights non-releasable.
+  OUTCOME MAP: all pass -> C is the baseline corpus; next single variable is a verified-rendering add-on arm vs C (F1
+  verifier calibrated on the 60 v2b S-b rows as dev only, fresh S-b), or full-round pricing (above cap -> owner).
+  P1 fails -> stop and re-decide (reading: raw single-rendering CPT at this dose does not insert). P2 fails alone ->
+  CPT itself drives insertion even on clean data; re-decide. P3 or P4 fails -> replay 0.30 -> 0.50. Invalid ruler ->
+  no decision.
+  STOP RULES: training session hard stop 2.0 A100-h; if the 20-step smoke projects training + eval above 2.0 A100-h,
+  stop before training and return to the director (no silent epoch/data cut); budget-guard NO-GO = no launch.
+  Risks (recorded): small raw corpus (P1 fail may be dose as much as form); memorized text without extractable answers;
+  regurgitation rises (private weights only, C1 diagnostic, release gate); probe written by the failed v1 generator
+  (probe validity check); one LLM reader per document; Mistral writes and judges the probe; single seed.
+  excluded_docs: "permanent 5% held-out books + every source document of bench v3 dev and test"

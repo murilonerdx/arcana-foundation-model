@@ -219,7 +219,10 @@ def cmd_relabel_sheet(a) -> int:
     rnd = random.Random(a.seed)
     rows = []
     for i, (doc, rs) in enumerate(sorted(by_doc.items())):
-        pick = rnd.sample(rs, min(a.excerpts, len(rs)))
+        longs = [x for x in rs if len(" ".join(str(x["text"]).split())) >= a.min_excerpt_chars]
+        shorts = [x for x in rs if x not in longs]
+        pick = rnd.sample(longs, min(a.excerpts, len(longs)))  # prefer excerpts of >= min_excerpt_chars (decision 23)
+        pick += rnd.sample(shorts, min(a.excerpts - len(pick), len(shorts)))
         rows.append({"item": f"DOC-{i:03d}", "doc_id": doc, "title": rs[0].get("title") or "?", "chunks": len(rs),
                      "excerpts": [" ".join(str(x["text"]).split())[:a.excerpt_chars] for x in pick]})
     out = Path(a.out_dir)
@@ -229,6 +232,7 @@ def cmd_relabel_sheet(a) -> int:
     lines = [json.dumps(x, ensure_ascii=False) + "\n" for x in rows]
     (out / "relabel_sheet.jsonl").write_text("".join(lines), encoding="utf-8")
     man = {"docs": len(rows), "chunks": len(sel), "excerpts": a.excerpts, "excerpt_chars": a.excerpt_chars,
+           "min_excerpt_chars": a.min_excerpt_chars,
            "seed": a.seed, "parts": _parts(lines, [x["item"] for x in rows], a.max_part_bytes, "relabel", out)}
     (out / "relabel_manifest.json").write_text(json.dumps(man, indent=1), encoding="utf-8")
     print("K3_RELABEL_SHEET " + json.dumps({"docs": len(rows), "chunks": len(sel),
@@ -305,6 +309,7 @@ def main(argv=None) -> int:
     rs.add_argument("--out-dir", required=True)
     rs.add_argument("--excerpts", type=int, default=2)
     rs.add_argument("--excerpt-chars", type=int, default=650)
+    rs.add_argument("--min-excerpt-chars", type=int, default=0)
     rs.add_argument("--max-part-bytes", type=int, default=56000)
     rs.add_argument("--seed", type=int, default=42)
     rx = sub.add_parser("relabel_expand")
