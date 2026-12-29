@@ -1,0 +1,14 @@
+{
+ "run": "arcana-qwen3_4b-cpt-enoraw-lora64-s42",
+ "source": "Colab CPU, scripts/eno_build.sh @ 0e3fbe6, terminal readout 2026-12-29T04:46:06Z; private artifacts arcana-eval-artifacts 11_EVALUATION/ENO/build_a_private",
+ "base_tokenizer": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+ "labels": {"total": 138, "reused_fallback_c": 100, "fresh_blind": 38, "c_x_no_label_needed": 97},
+ "build_drops": {"C-x_unlabelled_heldout": 15093, "C-a": 5138, "C-b_repeated_5gram": 230, "C-b_markup_json": 19, "D-dup": 970},
+ "domain_records": 3651, "docs": 98, "domain_train_tokens_pre_tout": 984692, "downsampled": null,
+ "checks": {"contacts_domains_left": 0, "excluded_or_heldout_docs_left": 0, "c_e1_doc_in_corpus_by_doc_id": 0},
+ "D2_removed_records": 4,
+ "cloze_raw": {"chunks": 3574, "items": 400, "dev_in": 104, "dev_out": 92, "test_in": 107, "test_out": 97, "test_docs": 45, "numeric_answers": 32},
+ "tout": {"deleted_sentences": 189, "dev": {"in": 104, "out": 77, "out_leak_dropped": 15}, "test": {"in": 107, "out": 81, "out_leak_dropped": 16}},
+ "pre_registered_rule": "fewer than 200 valid items in T-in or T-out -> no training, director re-decides (lines 25-26)",
+ "rule_status": "FIRES on raw counts (test_in 107 < 200, test_out 81 < 200); validity review not spent (line 26)"
+}
